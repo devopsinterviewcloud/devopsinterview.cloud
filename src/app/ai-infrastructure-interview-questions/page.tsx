@@ -131,6 +131,15 @@ export default function AiInfrastructurePage() {
             </p>
           </header>
 
+          <aside className="mb-10 border-2 border-ink p-4 text-[15px] leading-normal sm:p-5">
+            Want to practice the investigation, not just read answers? The token bill went up and traffic
+            stayed flat. Find out why in the free{' '}
+            {/* The lab is a static SPA served from public/ via a rewrite, so keep this as a plain anchor. */}
+            <a href="/labs/token-cost/" className="font-semibold underline underline-offset-4 hover:decoration-2">
+              token-cost incident lab
+            </a>.
+          </aside>
+
           <div className="prose-article">
             {QUESTIONS.map(({ q, a, listen }, i) => (
               <section key={q}>
