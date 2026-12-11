@@ -95,6 +95,17 @@ const nextConfig = {
       // The Playbook stopped being a standalone product (now a free bonus); Google
       // still has the old URL, so send it to the catalog instead of a 404.
       { source: '/ebooks/interview-day-playbook', destination: '/ebooks', permanent: true },
+      // Short addresses read out at the end of YouTube Shorts, where links can't be
+      // clicked. The tags tell a typed visit from a Short apart from a direct one.
+      ...[
+        ['ai', '/ai-infrastructure-interview-questions'],
+        ['mlops', '/ai-infrastructure-interview-questions'],
+        ['finops', '/blog/kubernetes-cost-optimization-200-node-cluster'],
+      ].map(([path, page]) => ({
+        source: `/${path}`,
+        destination: `${page}?utm_source=youtube&utm_medium=spoken&utm_campaign=niche_test&utm_content=${path}`,
+        permanent: false,
+      })),
     ];
   },
 
