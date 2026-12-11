@@ -106,6 +106,16 @@ const nextConfig = {
         destination: `${page}?utm_source=youtube&utm_medium=spoken&utm_campaign=niche_test&utm_content=${path}`,
         permanent: false,
       })),
+      // Shown on the end card of the token-cost terminal clip: /lab on the YouTube
+      // file, /drill on the Facebook and Instagram one. /labs is tracked; the lab isn't.
+      ...[
+        ['lab', 'youtube'],
+        ['drill', 'meta'],
+      ].map(([path, source]) => ({
+        source: `/${path}`,
+        destination: `/labs?utm_source=${source}&utm_medium=onscreen&utm_campaign=spot_the_bug&utm_content=${path}`,
+        permanent: false,
+      })),
     ];
   },
 
