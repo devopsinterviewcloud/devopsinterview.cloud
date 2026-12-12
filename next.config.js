@@ -116,6 +116,13 @@ const nextConfig = {
         destination: `/labs?utm_source=${source}&utm_medium=onscreen&utm_campaign=spot_the_bug&utm_content=${path}`,
         permanent: false,
       })),
+      // On the end card of the KV cache video series, on YouTube and Meta alike. Its
+      // question 6 is the series' Part 1 question.
+      {
+        source: '/kv',
+        destination: '/blog/llm-inference-optimization?utm_source=video&utm_medium=onscreen&utm_campaign=kv_series&utm_content=kv',
+        permanent: false,
+      },
     ];
   },
 
