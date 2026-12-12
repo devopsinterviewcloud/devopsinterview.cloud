@@ -123,6 +123,13 @@ const nextConfig = {
         destination: '/blog/llm-inference-optimization?utm_source=video&utm_medium=onscreen&utm_campaign=kv_series&utm_content=kv',
         permanent: false,
       },
+      // Spoken at the end of every podcast episode, so podcast listeners show up in
+      // analytics. Lands on the free 8-question sample.
+      {
+        source: '/listen',
+        destination: '/?utm_source=podcast&utm_medium=audio&utm_campaign=free_sample&utm_content=listen#free-sample',
+        permanent: false,
+      },
     ];
   },
 
