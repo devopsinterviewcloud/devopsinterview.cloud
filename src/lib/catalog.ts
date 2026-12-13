@@ -102,6 +102,7 @@ export const articleProducts: Record<string, string> = {
   'aws-azure-gcp-which-certification-first': 'cloud-interview-mastery',
   'devops-interview-preparation-roadmap': BUNDLE_SLUG,
   'aws-vpc-interview-questions': 'cloud-interview-mastery',
+  'aws-landing-zone-interview-questions': 'cloud-interview-mastery',
   'devsecops-pipeline-from-scratch': 'modern-cicd-gitops',
   'kubernetes-cost-optimization-200-node-cluster': 'container-orchestration-journey',
   'kubernetes-gpu-sharing-mig-time-slicing-mps': 'container-orchestration-journey',
