@@ -22,7 +22,7 @@ export default function AiWaitlist({ placement, className = '' }: { placement: s
     const observer = new IntersectionObserver(
       (entries) => {
         clearTimeout(timer)
-        if (entries[entries.length - 1].intersectionRatio < VISIBLE) return
+        if (document.hidden || entries[entries.length - 1].intersectionRatio < VISIBLE) return
         timer = setTimeout(() => {
           stop()
           safeTrack('waitlist_seen', { source: SOURCE, placement })
