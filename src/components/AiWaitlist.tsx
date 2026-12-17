@@ -5,14 +5,15 @@ import SampleSignup from '@/components/SampleSignup'
 import { safeTrack } from '@/lib/analytics'
 
 const SOURCE = 'ai-infra-waitlist'
+const VISIBLE = 0.6
 
 /**
  * Asks readers whether they want AI infrastructure covered. `waitlist_seen` counts
- * only people who had the form on screen for a second, so signups can be compared
- * with how many saw it (ops/metrics/ai_waitlist.mjs).
+ * readers who had the email field on screen for a second, so signups can be compared
+ * with how many saw it.
  */
 export default function AiWaitlist({ placement, className = '' }: { placement: string; className?: string }) {
-  const ref = useRef<HTMLElement>(null)
+  const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const el = ref.current
@@ -21,13 +22,13 @@ export default function AiWaitlist({ placement, className = '' }: { placement: s
     const observer = new IntersectionObserver(
       ([entry]) => {
         clearTimeout(timer)
-        if (!entry.isIntersecting) return
+        if (entry.intersectionRatio < VISIBLE) return
         timer = setTimeout(() => {
           observer.disconnect()
           safeTrack('waitlist_seen', { source: SOURCE, placement })
         }, 1000)
       },
-      { threshold: 0.6 },
+      { threshold: VISIBLE },
     )
     observer.observe(el)
     return () => {
@@ -37,13 +38,13 @@ export default function AiWaitlist({ placement, className = '' }: { placement: s
   }, [placement])
 
   return (
-    <aside ref={ref} id="ai-waitlist" className={`border-l-[6px] border-ink bg-paper py-6 pr-5 pl-5 sm:pr-7 sm:pl-7 ${className}`}>
+    <aside id="ai-waitlist" className={`border-l-[6px] border-ink bg-paper py-6 pr-5 pl-5 sm:pr-7 sm:pl-7 ${className}`}>
       <h2 className="text-[22px] font-bold leading-snug">Want more AI infrastructure questions like these?</h2>
       <p className="mt-2.5 mb-5 text-[16px] leading-relaxed text-subtle">
         We&apos;re deciding whether to add GPUs, model serving, MLOps pipelines and LLM operations to our interview
         books. If you&apos;d use that, leave your email. We only go ahead if enough people ask.
       </p>
-      <div className="max-w-xl">
+      <div ref={ref} className="max-w-xl">
         <SampleSignup
           source={SOURCE}
           className=""

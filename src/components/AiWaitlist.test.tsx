@@ -6,24 +6,26 @@ import { safeTrack } from '@/lib/analytics'
 jest.mock('@/lib/analytics', () => ({ safeTrack: jest.fn() }))
 
 describe('AI waitlist', () => {
-  let show: (visible: boolean) => void
+  let show: (ratio: number) => void
   const disconnect = jest.fn()
 
   beforeEach(() => {
     jest.useFakeTimers()
     jest.clearAllMocks()
     global.IntersectionObserver = jest.fn((cb) => {
-      show = (visible) => cb([{ isIntersecting: visible }])
+      show = (ratio) => cb([{ isIntersecting: ratio > 0, intersectionRatio: ratio }])
       return { observe: jest.fn(), disconnect }
     }) as unknown as typeof IntersectionObserver
   })
   afterEach(() => jest.useRealTimers())
 
-  it('counts a reader once, after the form has been on screen for a second', () => {
+  it('counts a reader once, after most of the form has been on screen for a second', () => {
     render(<AiWaitlist placement="ai-page" />)
-    act(() => { show(true); jest.advanceTimersByTime(600); show(false); jest.advanceTimersByTime(5000) })
+    act(() => { show(0.2); jest.advanceTimersByTime(5000) })
     expect(safeTrack).not.toHaveBeenCalled()
-    act(() => { show(true); jest.advanceTimersByTime(1000) })
+    act(() => { show(0.8); jest.advanceTimersByTime(600); show(0.5); jest.advanceTimersByTime(5000) })
+    expect(safeTrack).not.toHaveBeenCalled()
+    act(() => { show(0.6); jest.advanceTimersByTime(1000) })
     expect(safeTrack).toHaveBeenCalledTimes(1)
     expect(safeTrack).toHaveBeenCalledWith('waitlist_seen', { source: 'ai-infra-waitlist', placement: 'ai-page' })
     expect(disconnect).toHaveBeenCalled()
