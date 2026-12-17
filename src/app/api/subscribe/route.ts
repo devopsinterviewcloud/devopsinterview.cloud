@@ -17,8 +17,8 @@ const Body = z.object({
   attribution: z.unknown().optional(),
 })
 
-// Interest lists for books that don't exist yet. The page promises one email if the
-// book goes ahead, so these signups get no sample and stay out of the broadcast audience.
+// Interest lists for content that doesn't exist yet. The page promises one email if
+// it goes ahead, so these signups get no sample and stay out of the broadcast audience.
 const WAITLISTS = new Set(['ai-infra-waitlist'])
 
 export async function POST(req: NextRequest) {
@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (waitlist) {
-    return NextResponse.json({ ok: true, message: "You're on the list. We'll email you if the book goes ahead." })
+    return NextResponse.json({ ok: true, message: "You're on the list. We'll email you once if we go ahead." })
   }
 
   // Add to the Resend Audience for future broadcasts (newsletter/funnel).
