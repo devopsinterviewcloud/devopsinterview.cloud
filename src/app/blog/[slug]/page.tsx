@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { getAllPosts, getPost, relatedPosts } from '@/lib/blog'
+import { aiArticles, getAllPosts, getPost, relatedPosts, splitAfterFirstSection } from '@/lib/blog'
 import { siteConfig, truncateMetadataText } from '@/config/site'
+import AiWaitlist from '@/components/AiWaitlist'
 import TrackedLink from '@/components/TrackedLink'
 import { bundle, getContents, productForArticle, sampleHrefFor, totalQuestions, BUNDLE_SLUG } from '@/lib/catalog'
 import { YOUTUBE_URL } from '@/lib/podcast'
@@ -73,6 +74,7 @@ export default async function BlogPostPage({
   const style = bookStyle(product.id)
   const topic = mapped && !mapped.isBundle ? topicLine(mapped.title) : 'Blog'
   const related = relatedPosts(post)
+  const [first, rest] = splitAfterFirstSection(post.html)
 
   const url = `${SITE_URL}/blog/${post.slug}`
   const jsonLd = {
@@ -139,7 +141,15 @@ export default async function BlogPostPage({
               </p>
             </header>
 
-            <div className="prose-article" dangerouslySetInnerHTML={{ __html: post.html }} />
+            {aiArticles.has(post.slug) ? (
+              <>
+                <div className="prose-article" dangerouslySetInnerHTML={{ __html: first }} />
+                <AiWaitlist placement="ai-article" className="my-10" />
+                <div className="prose-article" dangerouslySetInnerHTML={{ __html: rest }} />
+              </>
+            ) : (
+              <div className="prose-article" dangerouslySetInnerHTML={{ __html: post.html }} />
+            )}
           </article>
 
           <p className="mt-12 border-t border-hair pt-5 text-[16px] leading-relaxed text-subtle">

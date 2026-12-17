@@ -2,8 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { createPageMetadata, siteConfig } from '@/config/site'
 import { getContents, singleBooks } from '@/lib/catalog'
-import SampleSignup from '@/components/SampleSignup'
-import BookCallout from '@/components/BookCallout'
+import AiWaitlist from '@/components/AiWaitlist'
 import { bookStyle } from '@/lib/book-style'
 
 const PATH = '/ai-infrastructure-interview-questions'
@@ -131,6 +130,8 @@ export default function AiInfrastructurePage() {
             </p>
           </header>
 
+          <AiWaitlist placement="ai-page" className="mb-8" />
+
           <aside className="mb-10 border-2 border-ink p-4 text-[15px] leading-normal sm:p-5">
             Want to practice the investigation, not just read answers? The token bill went up and traffic
             stayed flat. Find out why in the free{' '}
@@ -181,23 +182,12 @@ export default function AiInfrastructurePage() {
             </ul>
           </section>
 
-          <BookCallout className="mt-14 bg-paper">
-            <h2 className="text-[22px] font-bold leading-snug">Want a full book on AI infrastructure?</h2>
-            <p className="mt-2.5 mb-5 text-[16px] leading-relaxed text-subtle">
-              We&apos;re deciding whether to write one: around 50 questions on GPUs, model serving, MLOps pipelines and
-              LLM operations, answered like the rest of the series. Leave your email and we&apos;ll tell you if it goes
-              ahead. That&apos;s the only email this list gets.
-            </p>
-            <div className="max-w-xl">
-              <SampleSignup
-                source="ai-infra-waitlist"
-                ctaLabel="Tell me if it goes ahead"
-                helperText="One email if the book happens. Nothing else."
-                successMessage="You're on the list. We'll email you if the book goes ahead."
-                successNote={null}
-              />
-            </div>
-          </BookCallout>
+          <p className="mt-12 border-t border-hair pt-5 text-[16px] leading-relaxed">
+            Want more of these?{' '}
+            <a href="#ai-waitlist" className="font-semibold underline underline-offset-4 hover:decoration-2">
+              Tell us you&apos;d use a full set
+            </a>.
+          </p>
         </div>
       </div>
     </main>

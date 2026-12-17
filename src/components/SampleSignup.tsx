@@ -76,7 +76,7 @@ export default function SampleSignup({
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@company.com"
           aria-label="Email address"
-          className="h-12 min-w-0 flex-1 border-2 border-b-0 border-ink bg-sheet px-3.5 text-base text-ink placeholder:text-subtle sm:border-r-0 sm:border-b-2"
+          className="h-12 min-w-0 border-2 sm:flex-1 border-b-0 border-ink bg-sheet px-3.5 text-base text-ink placeholder:text-subtle sm:border-r-0 sm:border-b-2"
         />
         <button
           type="submit"

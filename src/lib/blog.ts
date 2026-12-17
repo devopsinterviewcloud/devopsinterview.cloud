@@ -78,6 +78,20 @@ export function getPost(slug: string): BlogPost | null {
   return loadPost(`${slug}.md`)
 }
 
+/** Articles that ask readers whether they want AI infrastructure in the books. */
+export const aiArticles = new Set([
+  'ai-infrastructure-engineer-interview-questions',
+  'kubernetes-gpu-sharing-mig-time-slicing-mps',
+  'llm-inference-optimization',
+  'mlops-interview-questions',
+])
+
+/** Splits an article before its second h2, so something can sit after the first section. */
+export function splitAfterFirstSection(html: string): [string, string] {
+  const at = html.indexOf('<h2', html.indexOf('<h2') + 1)
+  return at > 0 ? [html.slice(0, at), html.slice(at)] : [html, '']
+}
+
 const asLinkable = (post: BlogPost) => ({ ...post, category: articleProducts[post.slug] })
 
 /** Posts closest in topic, favouring the ones that share a book. */

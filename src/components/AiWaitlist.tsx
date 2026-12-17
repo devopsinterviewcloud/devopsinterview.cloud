@@ -1,0 +1,58 @@
+'use client'
+
+import { useEffect, useRef } from 'react'
+import SampleSignup from '@/components/SampleSignup'
+import { safeTrack } from '@/lib/analytics'
+
+const SOURCE = 'ai-infra-waitlist'
+
+/**
+ * Asks readers whether they want AI infrastructure covered. `waitlist_seen` counts
+ * only people who had the form on screen for a second, so signups can be compared
+ * with how many saw it (ops/metrics/ai_waitlist.mjs).
+ */
+export default function AiWaitlist({ placement, className = '' }: { placement: string; className?: string }) {
+  const ref = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        clearTimeout(timer)
+        if (!entry.isIntersecting) return
+        timer = setTimeout(() => {
+          observer.disconnect()
+          safeTrack('waitlist_seen', { source: SOURCE, placement })
+        }, 1000)
+      },
+      { threshold: 0.6 },
+    )
+    observer.observe(el)
+    return () => {
+      clearTimeout(timer)
+      observer.disconnect()
+    }
+  }, [placement])
+
+  return (
+    <aside ref={ref} id="ai-waitlist" className={`border-l-[6px] border-ink bg-paper py-6 pr-5 pl-5 sm:pr-7 sm:pl-7 ${className}`}>
+      <h2 className="text-[22px] font-bold leading-snug">Want more AI infrastructure questions like these?</h2>
+      <p className="mt-2.5 mb-5 text-[16px] leading-relaxed text-subtle">
+        We&apos;re deciding whether to add GPUs, model serving, MLOps pipelines and LLM operations to our interview
+        books. If you&apos;d use that, leave your email. We only go ahead if enough people ask.
+      </p>
+      <div className="max-w-xl">
+        <SampleSignup
+          source={SOURCE}
+          className=""
+          ctaLabel="Yes, I'd use it"
+          helperText="One email if we go ahead. Nothing else."
+          successMessage="Thanks, you're on the list. We'll email you once if we go ahead."
+          successNote={null}
+        />
+      </div>
+    </aside>
+  )
+}
