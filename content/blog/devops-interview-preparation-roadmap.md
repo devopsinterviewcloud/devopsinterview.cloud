@@ -22,7 +22,7 @@ Interviews for every DevOps level start with a fundamentals filter, and it kills
 
 **Study:** processes and signals, file descriptors and permissions, systemd units, memory (what the OOM killer does and why), DNS resolution end to end, TCP handshakes and TIME_WAIT, TLS at a working level, HTTP semantics including load-balancer health checks.
 
-**Build:** debug on purpose. Fill a disk and find it with `df` and `du`. Kill a process with each signal and explain the difference. Trace a slow DNS lookup with `dig`. Watch a TLS handshake in `curl -v`. Then try the diagnosis exercise on our [Linux troubleshooting page](/questions/topic/linux).
+**Build:** debug on purpose. In a throwaway VM, fill a small test filesystem and find the cause with `df` and `du`. Kill a process with each signal and explain the difference. Trace a slow DNS lookup with `dig`. Watch a TLS handshake in `curl -v`. Then try the diagnosis exercise on our [Linux troubleshooting page](/questions/topic/linux).
 
 **The bar:** you can narrate "what happens when I type a URL and press enter" for five unbroken minutes, from DNS to rendered response, and answer interruptions at any layer.
 
@@ -60,23 +60,25 @@ For most DevOps loops in 2026, Kubernetes is the longest technical conversation.
 
 **Build:** a pipeline that ships your app to your kind cluster via Argo CD. Then break a deploy and roll it back, and note the time it took; "our rollback was two minutes because Git revert re-synced" is a lovely sentence to say in an interview. For the full progressive-delivery picture, [CI/CD & GitOps](/ebooks/modern-cicd-gitops) covers pipelines, Argo CD, and canary analysis at interview depth.
 
-## Weeks 9-10 (senior track): observability, reliability, security
+## Senior track (two extra weeks): observability, reliability, security
 
-If you are interviewing at senior or SRE level, these two weeks are what separate you.
+If you are interviewing at senior or SRE level, these two weeks are what separate you. They take the plan to about 75 days. With only 60, take the time from whichever earlier block you already use at work.
 
 **Study:** SLIs, SLOs and error budgets with real numbers, the three telemetry types and when each answers a question (metrics for "is it broken", traces for "where", logs for "why"), alerting philosophy (page on symptoms, not causes), incident response roles, and the security topics loops now include: least privilege, supply chain basics, and secrets management.
 
-**Build:** put Prometheus and Grafana on your cluster, define one SLO for your app, and make one alert fire for the right reason. Run one game-day against yourself, or use our free [token cost incident lab](/labs/token-cost/) as a first one.
+**Build:** put Prometheus and Grafana on your cluster, define one SLO for your app, and make one alert fire for the right reason. Run one game-day against yourself, or use our free [token cost incident lab](/labs/token-cost) as a first one.
 
 **The bar:** you can design an alerting strategy that would not page anyone at 3 a.m. for a cause that self-heals, and defend it. This is precisely the ground [SRE & Production Operations](/ebooks/senior-devops-handbook) covers, question by question.
 
-## The final two weeks: convert knowledge into offers
+## From week 7 to day 60: convert knowledge into offers
+
+Don't leave this for the end. Start in week 7, an hour a day next to the study, and give it the last four days to itself.
 
 **Mock out loud.** Answering in your head feels fluent; answering out loud exposes every gap. Record yourself on the twenty most likely questions, or drill with a friend who interrupts with follow-ups.
 
 **Prepare eight stories.** Incidents, migrations, conflicts, failures. Structure each as situation, action, result, and what changed afterwards. Our notes on [answering scenario-based questions](/questions/how-to-answer-scenario-based-interview-questions) show the shape. Senior loops are half stories.
 
-**Do reconnaissance per company.** Read their engineering blog and job description; a loop at a Kubernetes-heavy shop and one at a serverless shop deserve different final-week emphasis.
+**Do reconnaissance per company.** Read their engineering blog and job description; a loop at a Kubernetes-heavy shop and one at a serverless shop deserve different emphasis in those last days.
 
 **Day-of logistics matter more than people admit.** Question frameworks, whiteboard habits, what to ask the interviewer, salary conversation timing. We wrote the Interview-Day Playbook for exactly this, and it comes free with every [book purchase](/#ebooks).
 

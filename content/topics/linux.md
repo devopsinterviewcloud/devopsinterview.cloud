@@ -10,7 +10,7 @@ Linux questions in a DevOps interview are rarely about remembering a flag. You g
 
 ## Exercise: same load, different problem
 
-> Two application servers are both slow. Each has 4 CPUs, and each shows a load average of about 12. Here is one line of `vmstat 1` from each, typical of the last minute. What's wrong with each one, and what do you run next?
+> Two application servers are both slow. Each has 4 CPUs, and each shows a load average of about 12. Here is one line of `vmstat 1` from each, typical of the last minute. (It isn't the first line `vmstat` printed, because the CPU and I/O figures there are averages since boot.) What's wrong with each one, and what do you run next?
 
 ```text
 Server A
@@ -28,9 +28,9 @@ Server B
 
 1. **Load average isn't CPU usage.** On Linux it counts tasks that are running or waiting for a CPU, plus tasks in uninterruptible sleep, which are usually waiting for a disk. So 12 can mean two different things.
 2. **Server A is short of CPU.** Fourteen tasks want to run (`r`) on 4 CPUs. User time is 91% and nothing is blocked (`b` is 0).
-3. **Server B is waiting for storage.** One task wants a CPU and nine are blocked. I/O wait is 81%, and it's reading heavily (`bi`). More CPU wouldn't help.
+3. **Server B looks like it's waiting for storage.** One task wants a CPU and nine are blocked. I/O wait is 81%, and it's reading heavily (`bi`). More CPU is unlikely to help.
 4. **Neither one is swapping.** `si` and `so` are 0, so memory pressure isn't the first suspect.
-5. **Next step on A:** find the process with `top` or `pidstat 1`, then ask what it's doing with `perf top`.
+5. **Next step on A:** find the process with `top` or `pidstat 1`, then ask what it's doing with `perf top -p <PID>`.
 6. **Next step on B:** find the busy device with `iostat -x 1`, then the process with `iotop` or `pidstat -d 1`. If it's a cloud disk, check whether it has hit its IOPS or throughput limit.
 7. **What changed?** Both answers should end with the last deploy, the cron schedule and the traffic graph.
 
@@ -42,7 +42,7 @@ Server B
 | Good | Separates CPU from I/O wait using `us` and `wa` |
 | Strong | Explains why load counts blocked tasks, names the next command for each server, and asks what changed |
 
-**Likely follow-up:** "What if `st` was 40?" That's steal time. The hypervisor is giving the CPU to somebody else, or a burstable cloud instance has run out of credits, and nothing you tune inside the server will fix it.
+**Likely follow-up:** "What if `st` was 40?" That's steal time. 40% of the time the virtual CPU was ready to run and the host didn't run it, and nothing you tune inside the server will fix that. On a burstable cloud instance, check the CPU credits first. Otherwise suspect a crowded host, and try another instance.
 
 ## Processes and CPU
 
@@ -75,4 +75,4 @@ Server B
 
 ## What to practise next
 
-The same habit of reading the evidence before acting carries into SRE interviews. Read [a sample SRE answer](/samples/senior-devops-handbook) to see a full one, or try [SRE interview questions](/blog/sre-interview-questions). If you have 20 minutes, the [token cost incident lab](/labs/token-cost/) gives you a live dashboard with a problem in it.
+The same habit of reading the evidence before acting carries into SRE interviews. Read [a sample SRE answer](/samples/senior-devops-handbook) to see a full one, or try [SRE interview questions](/blog/sre-interview-questions). If you have 20 minutes, the [token cost incident lab](/labs/token-cost) gives you a live dashboard with a problem in it.

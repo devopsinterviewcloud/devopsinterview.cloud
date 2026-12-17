@@ -1,6 +1,6 @@
 ---
 title: PagerDuty vs Opsgenie: On-Call Migration Decisions
-description: Opsgenie shuts down on December 15, 2027. Compare where its users can go, what doesn't move over by itself, and how to switch without missing a page.
+description: Opsgenie shuts down on December 15, 2027. Compare where its users can go, what to check by hand when you move, and how to switch without missing a page.
 date: 2026-10-22
 updated: 2026-12-17
 keywords: pagerduty vs opsgenie, opsgenie end of life, opsgenie migration, opsgenie alternatives, jira service management on-call, on-call tools interview
@@ -8,7 +8,7 @@ category: observability
 youtube: 3cVqEOjT1jc
 ---
 
-This used to be a comparison. Now it's a migration. Atlassian stopped selling Opsgenie on June 4, 2025, and shuts it down on December 15, 2027 (the date on [Atlassian's migration page](https://www.atlassian.com/software/opsgenie/migration) when we checked on December 17, 2026, later than the April 2027 date first announced). After that, data that hasn't been moved is deleted. If you're choosing today, Opsgenie isn't an option.
+This used to be a comparison. Now it's a migration. Atlassian stopped selling Opsgenie on June 4, 2025, and shuts it down on December 15, 2027 (the date on [Atlassian's migration page](https://www.atlassian.com/software/opsgenie/migration) when we checked on December 17, 2026; its [licensing page](https://www.atlassian.com/licensing/opsgenie) still showed the earlier date, April 5, 2027). After that, data that hasn't been moved is deleted. If you're choosing today, Opsgenie isn't an option.
 
 ## The answer interviewers want
 
@@ -27,31 +27,33 @@ Then say what you'd improve on the way. Copying every old alert rule into a new 
 
 Compare prices on the vendors' own pages on the day you decide. They change too often to quote from memory.
 
-## What doesn't move over by itself
+## What moves, and what to check by hand
 
-Atlassian provides a tool to move Opsgenie data into its own products. Going anywhere else means exporting through the API and rebuilding. Either way, go through this list by hand:
+If you go to Jira Service Management Cloud, Atlassian's tool carries over most of the setup: schedules, escalation policies, contact details, alert history and most integrations. The alert and heartbeat endpoints your monitors already call [keep working after your own account is turned off](https://support.atlassian.com/opsgenie/docs/what-happens-when-opsgenie-is-turned-off/), but don't count on them past the end of support. Move those monitors to the new endpoints while there's time. One thing to plan for: once your data has moved, your Opsgenie account [turns itself off after 120 days](https://support.atlassian.com/opsgenie/docs/how-to-manually-turn-off-opsgenie-when-ready/), long before the global date if you go early.
 
-- **Integrations.** Every monitor that sends alerts needs a new endpoint and key. List them from the Opsgenie side, because the forgotten ones are the ones that matter.
+Other vendors vary. Some have importers for teams and schedules, and with others you rebuild from an export. Whichever way you go, go through this list yourself:
+
+- **Integrations.** With another vendor, every monitor needs a new address to send to, and usually a new key. With Jira Service Management, Slack and Microsoft Teams have to be reconnected, and some older integrations need a newer version. List them from the Opsgenie side, because the forgotten ones are the ones that matter.
 - **Schedules,** including overrides already entered for holidays.
 - **Escalation policies,** and what happens when nobody answers.
-- **Contact methods.** Each person has to verify their phone and set up the app again.
+- **Contact methods.** Send each person a test call, text and push. On the Atlassian route, push has to be set up again in the Jira mobile app.
 - **Heartbeats,** the alerts that fire when something *stops* reporting. They're easy to miss, because nothing looks broken without them.
 - **History,** if you use it for audits or on-call reporting. Export it before the shutdown.
 
 ## Switching without missing a page
 
-1. Export what you have, and delete rules nobody has acted on in the last 90 days.
+1. Export what you have. Look hard at rules nobody has acted on in the last 90 days, but don't delete one just for being quiet. Check which failure it covers and what else would catch it.
 2. Build one team's setup in the new tool.
 3. Send alerts to both tools for one full rotation, with the old one still doing the paging. Compare the two lists each day.
 4. Swap which one pages, and keep the old one receiving for another week.
 5. Test the whole chain on purpose: trigger a real alert, don't acknowledge it, and confirm that it reaches the second person.
-6. Turn off the old integrations one by one and watch for alerts that stop arriving.
+6. Turn off the old integrations one by one. Send a test alert through the new route before each, because a rare alert that no longer arrives looks exactly like a quiet week.
 
 Then move the next team. Holiday weeks are a bad time to start.
 
 ## Why interviewers ask this
 
-The tool matters less than how you'd look after the people carrying the phone. Grouping 20 alerts from one outage into a single page does more for them than any escalation feature, and every serious product can do it.
+The tool matters less than how you'd look after the people carrying the phone. Grouping 20 alerts from one outage into a single page does more for them than any escalation feature. Check which kinds of grouping your plan includes.
 
 ## Follow-ups to expect
 

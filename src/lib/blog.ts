@@ -84,7 +84,7 @@ const asLinkable = (post: BlogPost) => ({ ...post, category: articleProducts[pos
 export function relatedPosts(post: BlogPost, limit = 3): BlogPost[] {
   const all = getAllPosts().map(asLinkable)
   const own = asLinkable(post)
-  const sameBook = all.filter((p) => p.category === own.category && p.slug !== post.slug)
+  const sameBook = all.filter((p) => own.category && p.category === own.category && p.slug !== post.slug)
   return [...new Set([...closest(own, all, limit), ...sameBook])].slice(0, limit)
 }
 

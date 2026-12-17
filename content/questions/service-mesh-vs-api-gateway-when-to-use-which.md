@@ -14,7 +14,7 @@ An API gateway manages requests coming in from clients. A service mesh manages c
 
 The gateway sits at the edge and deals with callers you don't control: who they are, how much they may call, and which backend should answer. This is often called north-south traffic. Kong and AWS API Gateway are examples.
 
-The mesh sits between services you do control. It gives each call mutual TLS, retries, timeouts and metrics without changing the application code. This is east-west traffic. Istio and Linkerd are examples.
+The mesh sits between services you do control. It can give calls between services in the mesh mutual TLS, metrics, retries and timeouts without changing the application code. How much you get depends on the setup: in Istio's ambient mode, retries and other HTTP features need an extra waypoint proxy. This is east-west traffic. Istio and Linkerd are examples.
 
 Their features overlap. Istio's ingress gateway can terminate TLS, check JWTs and rate-limit traffic from outside. What it isn't built for is managing an API as a product, with developer keys, usage plans, quotas per customer and a portal. Equally, you can put a gateway in front of internal APIs, but it only sees the calls that go through it.
 
@@ -46,7 +46,7 @@ There's no magic number of services. The real test is whether the things a mesh 
 
 ## What a mesh costs
 
-It adds proxies to the request path, either a sidecar per pod or, in Istio's ambient mode, shared node proxies plus optional waypoints. That means more CPU and memory, a little latency on each hop, another control plane to upgrade, and one more place to look at 3am. For a three-service system, that's a bad trade. [Do you actually need Istio?](/questions/service-mesh-explained-do-you-actually-need-istio) goes further into that decision.
+It adds proxies to the request path, either a sidecar per pod or, in Istio's ambient mode, shared node proxies plus optional waypoints. That means more CPU and memory, a little latency on each hop, another control plane to upgrade, and one more place to look at 3am. If nobody can name the encryption, access or traffic rule you'd use it for, that's a bad trade. [Do you actually need Istio?](/questions/service-mesh-explained-do-you-actually-need-istio) goes further into that decision.
 
 ## Why interviewers ask this
 
@@ -60,7 +60,7 @@ They want to know if you can place a tool by the traffic it handles, and if you'
 
 **Does mTLS in the mesh mean we can drop authentication at the edge?** No. It proves which service is calling, not which user is behind the request.
 
-**How would you introduce a mesh?** One namespace at a time, with mTLS in permissive mode first so that services outside the mesh can still connect, then strict once everything is in.
+**How would you introduce a mesh?** One namespace at a time, with mTLS in permissive mode first so that services outside the mesh can still connect, then strict for each service once its metrics show every client using mTLS.
 
 ## The common wrong answer
 

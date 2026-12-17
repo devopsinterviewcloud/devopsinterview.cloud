@@ -12,7 +12,7 @@ For most teams, nothing forces a switch. Terraform's license still lets you mana
 
 ## The answer interviewers want
 
-In August 2023 HashiCorp moved Terraform from the open source MPL license to the Business Source License (BSL), which restricts using it to build a competing product. A group of companies forked the last MPL version, and that fork is OpenTofu, now run under the Linux Foundation.
+In August 2023 HashiCorp moved Terraform from the open source MPL license to the Business Source License (BSL), which restricts offering it to customers inside a product that competes with HashiCorp's paid ones. A group of companies forked the code as it stood under the MPL, and that fork is OpenTofu, now run under the Linux Foundation.
 
 They still share the HCL language, the provider model and the way state works. Since the fork, each has added things the other doesn't have, so "drop-in replacement" was more accurate in 2023 than it is now.
 
@@ -20,7 +20,7 @@ A good answer then names the inputs to the decision instead of picking a favouri
 
 1. **License.** Running Terraform on your own infrastructure is allowed. If your product hosts or embeds Terraform for customers, ask your legal team.
 2. **Features you'd use.** See the table below.
-3. **Where runs happen.** HCP Terraform runs Terraform. If your policies, registry and approvals live there, switching tools means moving those too.
+3. **Where runs happen.** HCP Terraform runs Terraform. If your policies and approvals live there, switching tools means replacing them. The private registry and state storage are separate decisions.
 4. **The cost of moving.** It's low for one repository and real for fifty, because of state shared between them.
 
 ## Where they differ
@@ -40,9 +40,9 @@ Check the current release notes of both before you quote this in an interview. T
 
 **A 12-person company with two AWS accounts and an S3 backend.** No license problem and no missing feature. Staying is fine, and so is switching. The honest recommendation is to leave it alone until there's a reason.
 
-**A company that sells a hosted infrastructure platform and runs Terraform for its customers.** This is the case the license was written about. Legal has to look at it, and OpenTofu is the likely result.
+**A company that sells a hosted infrastructure platform and runs Terraform for its customers.** This is the kind of case the license was written about. Legal has to decide whether the platform competes with HashiCorp's paid products. If it does, OpenTofu is the likely result.
 
-**A bank that must encrypt state with its own keys before it leaves the runner.** Backend encryption with a customer-managed key may already satisfy the requirement. If the policy says the file itself must be encrypted by the client, OpenTofu does that natively, and it becomes a feature decision.
+**A bank that must encrypt state with its own keys before it leaves the runner.** Encryption in the bucket doesn't meet that, even with a customer-managed key, because it happens after the state arrives. OpenTofu can encrypt state on the runner before uploading it, so this one is a feature decision.
 
 ## What to check before you switch
 

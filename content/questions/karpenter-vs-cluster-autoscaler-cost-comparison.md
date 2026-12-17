@@ -12,7 +12,7 @@ Karpenter saves money when your pods waste space on the nodes you have now. If t
 
 ## The answer interviewers want
 
-You pay for nodes, not pods. So the cost question is how much of what you bought is sitting unrequested, and whether a different set of instance types would leave less of it.
+On EC2 nodes, you pay for the node and not for the pods on it. So the cost question is how much of what you bought is sitting unrequested, and whether a different set of instance types would leave less of it.
 
 Cluster Autoscaler adds nodes in the shapes your node groups define. If a pod shape doesn't divide neatly into that node, every node carries the same leftover, and it only removes a node when most of it is unrequested. Karpenter can choose among instance sizes when it launches, and its consolidation feature removes or replaces nodes later when the same pods would fit on something cheaper.
 
@@ -48,8 +48,8 @@ Real clusters sit between the two, and the numbers move through the day. The sam
 
 - **Spot.** Discounts can be large, but capacity can be taken back at short notice. Only count it for workloads that survive that, and only count the extra Spot you'd use beyond what your node groups use already.
 - **Management fees.** Running Karpenter yourself has no license fee, only the small capacity it runs on. EKS Auto Mode adds a per-instance management charge on top of EC2.
-- **Commitments.** If Savings Plans or Reserved Instances already cover your usage, dropping nodes below the commitment doesn't lower the bill until it ends.
-- **Disruption.** Consolidation moves pods. Without PodDisruptionBudgets and sensible NodePool disruption budgets, the saving shows up as restarts.
+- **Commitments.** Savings Plans and Reserved Instances are charged whether you use them or not. Dropping below that level only saves money if something else can use the spare coverage.
+- **Disruption.** Consolidation moves pods by evicting them. The NodePool's disruption budget controls how many nodes go at once, and a PodDisruptionBudget controls how many pods of one app can be down. Set both first.
 
 ## Why interviewers ask this
 
@@ -57,11 +57,11 @@ They want to see if you can connect a scheduling mechanism to a dollar figure. S
 
 ## Follow-ups to expect
 
-**What would you measure before switching?** Requested versus allocatable CPU and memory per node group over a couple of weeks. A large, steady gap means there's something to save. Then check requested versus used, because [right-sizing the pods](/questions/kubernetes-cost-optimization-right-size-your-pods) may save more than changing the autoscaler.
+**What would you measure before switching?** Requested versus allocatable CPU and memory per node group over a couple of weeks. A large, steady gap is worth looking into: check that the same pods would really fit on cheaper nodes. Then check requested versus used, because [right-sizing the pods](/questions/kubernetes-cost-optimization-right-size-your-pods) may save more than changing the autoscaler.
 
-**What is a disruption budget here?** The NodePool setting that limits how many nodes Karpenter can disrupt at once. The default is 10% of the NodePool's nodes, and it respects PodDisruptionBudgets as well.
+**What is a disruption budget here?** The NodePool setting that limits how many nodes Karpenter disrupts at once for reasons such as consolidation and drift. The default is 10% of the NodePool's nodes, rounded up. Node expiry and Spot interruptions don't wait for it. Evictions still respect PodDisruptionBudgets, but if the NodePool sets a `terminationGracePeriod`, Karpenter deletes pods that are still blocked when the time runs out.
 
-**Why does Cluster Autoscaler leave a half-empty node running?** It only considers a node for removal when requests on it are below a threshold, 50% by default, and its pods fit elsewhere. A node at 60% stays.
+**Why does Cluster Autoscaler leave a half-empty node running?** It only considers a node for removal when both CPU and memory requests are below a threshold, 50% of what's allocatable by default, and its pods fit elsewhere. A node with 60% of its CPU requested stays.
 
 How the two tools decide what to launch in the first place is covered in [how EKS adds nodes](/questions/karpenter-vs-cluster-autoscaler-node-scaling-compared).
 

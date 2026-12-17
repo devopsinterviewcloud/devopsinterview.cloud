@@ -11,7 +11,7 @@ import SiteFooter from "@/components/SiteFooter";
 import SiteAnalytics from "@/components/SiteAnalytics";
 import SourceCapture from "@/components/SourceCapture";
 import { absoluteUrl, siteConfig } from "@/config/site";
-import { AMAZON_MUSIC_URL, DEVTO_URL, SPOTIFY_URL, YOUTUBE_URL } from "@/lib/podcast";
+import { DEVTO_URL, YOUTUBE_URL } from "@/lib/podcast";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -100,7 +100,7 @@ export default function RootLayout({
     logo: absoluteUrl("/logo.png"),
     email: siteConfig.email,
     description: "Publisher of senior-level DevOps, cloud, and SRE interview preparation resources.",
-    sameAs: [YOUTUBE_URL, SPOTIFY_URL, AMAZON_MUSIC_URL, DEVTO_URL],
+    sameAs: [YOUTUBE_URL, DEVTO_URL],
   };
   const websiteData = {
     "@context": "https://schema.org",

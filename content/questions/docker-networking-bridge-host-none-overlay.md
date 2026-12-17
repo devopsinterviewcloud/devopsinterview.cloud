@@ -14,7 +14,7 @@ Use a bridge network you created yourself unless you have a reason not to. Host 
 
 **Bridge** is the default. Each container gets its own network namespace, a virtual interface and a private IP. Traffic leaves the host through NAT, and you publish ports with `-p`.
 
-**Host** skips the separate namespace. The container uses the host's network stack directly, so there's no NAT and no port mapping. You gain a little performance and lose isolation. Two containers can't both listen on port 80.
+**Host** skips the separate namespace. On Linux the container uses the host's network stack directly, so there's no NAT and no port mapping. You gain a little performance and lose isolation. Two containers can't both listen on port 80 of the same address.
 
 **None** gives the container a loopback interface and nothing else.
 
@@ -29,7 +29,7 @@ Docker also has macvlan and ipvlan, which put containers directly on your physic
 | Network namespace | Its own | The host's | Its own, loopback only | Its own, on a network that spans hosts |
 | Container IP | From the bridge subnet (172.17.0.0/16 on the default bridge) | The host's addresses | None | From the overlay subnet |
 | Reached from outside by | Ports published with `-p` | The host's ports directly (`-p` is ignored) | Nothing | Ports published through the Swarm routing mesh, or directly on each node with `mode=host` |
-| DNS by container name | Only on user-defined bridge networks | Not applicable | Not applicable | Yes, by service name |
+| DNS by container name | Only on user-defined bridge networks | Not applicable | Not applicable | Yes, by service name, or container name on an attachable overlay |
 | Typical use | Most single-host apps | Measured network bottlenecks, host monitoring agents | Jobs that must not touch the network | Swarm services across hosts |
 
 ## Trap 1: `-p` does nothing in host mode
@@ -59,7 +59,7 @@ docker run --rm postgres:16 pg_isready -h db
 
 ## Trap 3: published ports can bypass your firewall
 
-`-p 8080:80` listens on every interface, and Docker's own firewall rules can bypass UFW, so the port can be reachable from outside even when UFW says it's closed. Bind to localhost with `-p 127.0.0.1:8080:80` when only a local reverse proxy needs it. With Docker's default iptables backend, put your own filtering rules in the `DOCKER-USER` chain.
+`-p 8080:80` listens on every interface, and Docker's own firewall rules can bypass UFW, so the port can be reachable from outside even when UFW says it's closed. Bind to localhost with `-p 127.0.0.1:8080:80` when only a local reverse proxy needs it. (Before Docker 28, other machines on the same local network could still reach such a port.) With Docker's default iptables backend, put your own filtering rules in the `DOCKER-USER` chain.
 
 If the problem is the other direction, a container that can't reach something on its host, see [container can't reach the host](/questions/docker-networking-issues-container-can-t-reach-host).
 
@@ -75,7 +75,7 @@ Reciting four names takes a minute of study. Explaining why a container in host 
 
 **How does this relate to Kubernetes?** Kubernetes doesn't use these modes. Each pod gets an IP from a CNI plugin, which solves the same cross-host problem as overlay in its own way. The nearest equivalent to host mode is `hostNetwork: true` on a pod.
 
-**When does none make sense?** A job that reads a mounted file, transforms it and writes the result. If it's ever compromised, it has no way to send data out over the network.
+**When does none make sense?** A job that reads a mounted file, transforms it and writes the result. If it's ever compromised, it has no network of its own to send data out on. Mounting the Docker socket into it would undo that.
 
 ## The common wrong answer
 

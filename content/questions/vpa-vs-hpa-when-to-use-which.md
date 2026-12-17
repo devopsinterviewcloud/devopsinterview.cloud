@@ -16,7 +16,7 @@ HPA changes how many pods you run. VPA changes how much CPU and memory each pod 
 
 `VPA` (Vertical Pod Autoscaler) watches real usage over time and works out better resource `requests` for each container, scaling `limits` in proportion by default. It never changes the replica count.
 
-Applying a VPA change has a cost. In `Recreate` mode, VPA evicts pods so they come back with the new requests. Newer releases can resize a running pod with `InPlaceOrRecreate`, but that falls back to eviction when the resize isn't possible. HPA leaves the pods it keeps alone: it adds some on the way up and removes some on the way down.
+Applying a VPA change has a cost. In `Recreate` mode, VPA evicts pods so they come back with the new requests. `InPlaceOrRecreate`, stable since VPA 1.6, resizes the running pod where it can and falls back to eviction where it can't. HPA leaves the pods it keeps alone: it adds some on the way up and removes some on the way down.
 
 ## Side by side
 
@@ -29,7 +29,7 @@ Applying a VPA change has a cost. In `Recreate` mode, VPA evicts pods so they co
 | Good fit | Stateless services with changing load | Single-instance apps, and workloads nobody has sized |
 | Doesn't help when | The app can't run as more than one copy | One pod already needs more than your largest node |
 
-One trap in the first column: a CPU utilization target is a percentage of the *request*. If a container has no CPU request, HPA can't work out the percentage and won't scale on it.
+One trap in the first column: a CPU utilization target is a percentage of the *request*. If a container has no CPU request, and none is set for the pod as a whole, HPA can't work out the percentage and won't scale on it.
 
 ## What goes wrong when both act on CPU
 
@@ -40,9 +40,9 @@ Take a service using 2,000m of CPU in total, with a request of 500m per pod and 
 3. The HPA target is now 245m per pod. 2,000 / 245 rounds up to **9 pods**, each using about 222m.
 4. VPA sees 222m and lowers the request again.
 
-Load never changed, but the service keeps drifting toward many tiny pods until it hits `maxReplicas` or VPA's minimum. That's the fight people mean when they say not to combine them.
+Load never changed, but there are more pods and each one is smaller. It may stop there, because HPA ignores differences within 10% by default, or the next recommendation may set it off again. That's the fight people mean when they say not to combine them.
 
-Two ways out: let HPA scale on something VPA doesn't touch, such as requests per second, or keep VPA in recommendation mode and apply its numbers yourself.
+The usual ways out: let HPA scale on something VPA doesn't touch, such as requests per second. Limit VPA to memory while HPA handles CPU. Or keep VPA in recommendation mode and apply its numbers yourself.
 
 ## A safe way to start with VPA
 
@@ -70,9 +70,9 @@ They're checking whether you understand the mechanism, not just the acronym. Kno
 
 ## Follow-ups to expect
 
-**What happens during a VPA eviction if the app has one replica?** It's down until the replacement is ready. By default the VPA updater won't evict pods from a workload with fewer than two replicas, so new values only land when the pod restarts for another reason.
+**What happens during a VPA eviction if the app has one replica?** It's down until the replacement is ready. By default the VPA updater won't evict pods from a workload with fewer than two replicas, so new values only land when the pod is replaced for another reason, such as a rollout. A container restarting inside the same pod keeps the old requests.
 
-**Why not just always use HPA?** Because it assumes more copies are safe and useful. An app with in-memory state, a singleton worker or a per-instance license can't scale that way, so a bigger pod is the only move left.
+**Why not just always use HPA?** Because it assumes more copies are safe and useful. An app that keeps state in memory, a singleton worker or a per-instance license may not be able to use more copies as it's built today. Then a bigger pod is the option you have.
 
 **Neither of them adds nodes. What does?** A node autoscaler. If HPA asks for pods that don't fit, they stay Pending until something like [Karpenter or Cluster Autoscaler](/questions/karpenter-vs-cluster-autoscaler-node-scaling-compared) adds capacity.
 

@@ -55,7 +55,7 @@ Say your answer out loud, then compare.
 | Good | Explains why `localhost` fails and knows the `--add-host` flag |
 | Strong | Reads the second "refused" as a different problem from the first, checks the bind address, and raises the exposure risk |
 
-**Likely follow-up:** "What if it had timed out instead of being refused?" A refusal means something answered. A timeout usually means a firewall dropped the packet, so you'd look at the host's firewall rules next.
+**Likely follow-up:** "What if it had timed out instead of being refused?" A refusal means something answered. A timeout means nothing did. A firewall dropping the packet is the usual cause, so you'd look at the host's firewall rules next, then the routing.
 
 ## Build an image
 

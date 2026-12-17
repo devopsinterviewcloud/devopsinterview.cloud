@@ -11,11 +11,13 @@ A matrix runs one job definition once for each combination of values you list, i
 
 ## The answer interviewers want
 
-You define variables under `strategy.matrix`, and GitHub Actions creates a job for every combination. `exclude` removes combinations. `include` either adds fields to an existing combination or adds a new one. Jobs run at the same time on separate runners, so you wait for the slowest one instead of the total.
+You define variables under `strategy.matrix`, and GitHub Actions creates a job for every combination. `exclude` removes combinations. `include` either adds fields to an existing combination or adds a new one. Jobs run at the same time when there are enough free runners, so you usually wait for the slowest one instead of the total.
 
 Then mention the default that catches people: `fail-fast` is on, so one failing job cancels the rest.
 
 ## A complete workflow
+
+It needs a `package-lock.json` and npm scripts called `test` and `coverage`.
 
 ```yaml
 name: test
@@ -97,7 +99,7 @@ The list can come from an earlier job, which is useful in a monorepo where you o
         package: ${{ fromJSON(needs.detect.outputs.packages) }}
 ```
 
-Guard against an empty list with an `if`, because a matrix with no values is an error. A matrix can also create at most 256 jobs per workflow run.
+A matrix with no values is an error, so guard against an empty list with an `if` on the job, such as `if: needs.detect.outputs.packages != '[]'`. That comparison is on text, so have the first job print compact JSON, as `jq -c` does. GitHub checks the `if` before expanding the matrix. The job also needs `needs: detect`. A matrix can also create at most 256 jobs per workflow run.
 
 ## Why interviewers ask this
 
@@ -109,7 +111,7 @@ It's a small feature that shows whether you've run CI for a real project. The sy
 
 **How do you avoid repeating this in 30 repositories?** Put the job in a [reusable workflow](/questions/github-actions-reusable-workflows-explained) and pass the versions as inputs.
 
-**Would you use a matrix for deployments?** For several regions, sometimes. Set `max-parallel: 1` and keep `fail-fast` on, so a bad release stops at the first region.
+**Would you use a matrix for deployments?** For several regions, sometimes. Set `max-parallel: 1` and keep `fail-fast` on, so a bad release stops at the first region that fails. If one region should always go first, give it its own job and have the matrix depend on it.
 
 ## The common wrong answer
 

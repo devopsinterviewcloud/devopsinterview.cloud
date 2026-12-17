@@ -32,10 +32,11 @@ Treat it like any other production change. Pick a low-risk configuration, pin bo
 
 ```bash
 terraform plan -detailed-exitcode   # exit code 0 means nothing to change
-terraform state pull > pre-tofu.tfstate
+backup=$(mktemp ~/pre-tofu.XXXXXX)   # a new file that only you can read
+terraform state pull > "$backup" && jq -e '.serial, (.resources | length)' "$backup"
 ```
 
-With an S3 backend, note the current object version as well, if the bucket is versioned.
+The last command should print two numbers, the state's serial and how many resources it holds. If it doesn't, you have no backup yet. If the bucket behind an S3 backend is versioned, note the current object version too. It's the simplest way back.
 
 **2. Initialise and plan with OpenTofu.**
 
@@ -44,7 +45,7 @@ tofu init
 tofu plan
 ```
 
-`tofu init` downloads providers from the OpenTofu registry, so expect `.terraform.lock.hcl` to change. Review that diff like any other. The plan should say there are no changes. If it doesn't, stop here. Nothing has been modified, and the difference is usually a provider version.
+By default, `tofu init` downloads providers from the OpenTofu registry, so expect `.terraform.lock.hcl` to change. Review that diff like any other. The plan should say there are no changes. If it doesn't, stop here. Your infrastructure and state haven't been touched. Compare the provider versions first, then the variables and the workspace.
 
 **3. Apply, then prove it.** Run `tofu apply` even though there's nothing to change, so that state is written in OpenTofu's format if an update is needed. Then change something harmless, such as a tag, and take it through your normal review and pipeline.
 
@@ -61,7 +62,7 @@ So: readers first, the configurations they read from last.
 How easy it is depends on how far you got.
 
 - **Only `init` and `plan` were run.** Restore the lock file from Git, run `terraform init` and `terraform plan`, and carry on. State was never touched.
-- **You applied, but no infrastructure changed.** Run `terraform plan` first. If Terraform can't read the state, restore the backup with `terraform state push`. Terraform refuses a push when the remote state has a higher serial, so compare the two before you override that.
+- **You applied, but no infrastructure changed.** Run `terraform plan` first. If Terraform can't read the state, keep changes frozen and bring back the earlier copy in the backend itself, for example the previous version of the S3 object. `terraform state push` doesn't help here, even with `-force`: it reads the current state first and stops with the same error.
 - **You applied real changes.** The backup no longer describes what's running. Restoring it makes Terraform forget whatever was created since, so those resources have to be imported or removed by hand. After this point, fixing forward is usually safer.
 
 Two things make going back harder: turning on state encryption, and using syntax Terraform doesn't have. Leave both until you're sure you're staying.

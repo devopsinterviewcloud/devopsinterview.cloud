@@ -51,7 +51,7 @@ export default function LabsPage() {
               would in a senior DevOps or SRE interview.
             </p>
             {/* The lab is a static SPA served from public/ via a rewrite, so keep this as a plain anchor. */}
-            <a href="/labs/token-cost/" className="btn-primary mt-8">
+            <a href="/labs/token-cost" className="btn-primary mt-8">
               Explore the first lab
             </a>
           </div>
@@ -145,7 +145,7 @@ export default function LabsPage() {
             </div>
 
             <div className="lg:col-span-3 lg:justify-self-end">
-              <a href="/labs/token-cost/" className="btn-primary w-full sm:w-auto">
+              <a href="/labs/token-cost" className="btn-primary w-full sm:w-auto">
                 Start lab
               </a>
             </div>
