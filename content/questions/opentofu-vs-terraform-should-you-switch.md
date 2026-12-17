@@ -1,32 +1,70 @@
 ---
-title: OpenTofu vs Terraform - Should You Switch?
-description: Interview guide: OpenTofu vs Terraform migration, compatibility, state files, and the licensing tradeoffs interviewers probe for.
+title: OpenTofu vs Terraform: Should You Switch in 2026?
+description: OpenTofu vs Terraform in 2026: what the license allows, where the features differ, three example teams with three different answers, and what to check first.
 date: 2026-10-22
-keywords: terraform, devops interview questions, opentofu vs terraform, terraform vs opentofu comparison, opentofu migration guide, terraform licensing changes
+updated: 2026-12-17
+keywords: opentofu vs terraform, terraform vs opentofu, should i switch to opentofu, opentofu vs terraform 2026, terraform license change, terraform interview questions
 category: terraform
 youtube: zp-BEXNQLBM
 ---
 
-HashiCorp's license change pushed Terraform from an open source license to BSL, and a Linux Foundation fork called OpenTofu came out of that. This question shows up in interviews because it's a cheap way to check whether you follow infrastructure tooling news and whether you can separate a technical decision from a political one.
+For most teams, nothing forces a switch. Terraform's license still lets you manage your own infrastructure, and OpenTofu runs most existing configurations unchanged. The decision comes down to three things: whether the license is a problem for what you sell, whether you need a feature only one of them has, and which platform your runs depend on.
 
 ## The answer interviewers want
 
-OpenTofu is a fork of Terraform, and most existing Terraform code runs on it unchanged. Same HCL syntax, same providers, different governance model (community/Linux Foundation instead of a single vendor). Since the fork, each side has added features the other doesn't have, so compatibility is broad but not total.
+In August 2023 HashiCorp moved Terraform from the open source MPL license to the Business Source License (BSL), which restricts using it to build a competing product. A group of companies forked the last MPL version, and that fork is OpenTofu, now run under the Linux Foundation.
 
-Migration is not a rewrite, but it's more than swapping the binary. Back up your state, point your pipeline at the `tofu` binary instead of `terraform`, then run `tofu init` and `tofu plan` and expect no changes. If the plan shows anything unexpected, stop and investigate before you apply.
+They still share the HCL language, the provider model and the way state works. Since the fork, each has added things the other doesn't have, so "drop-in replacement" was more accurate in 2023 than it is now.
 
-So the decision has a strategic half and a technical half. Strategic: do you want your infrastructure tooling to depend on HashiCorp's future licensing decisions, or do you want it governed by an open foundation? Technical: which features does your team actually need? OpenTofu has native state encryption, for example, while Terraform's newer releases add features of their own. There's no real skills gap either way, since the HCL you write, the state model you reason about, and the provider ecosystem you rely on are shared.
+A good answer then names the inputs to the decision instead of picking a favourite:
+
+1. **License.** Running Terraform on your own infrastructure is allowed. If your product hosts or embeds Terraform for customers, ask your legal team.
+2. **Features you'd use.** See the table below.
+3. **Where runs happen.** HCP Terraform runs Terraform. If your policies, registry and approvals live there, switching tools means moving those too.
+4. **The cost of moving.** It's low for one repository and real for fifty, because of state shared between them.
+
+## Where they differ
+
+| | Terraform | OpenTofu |
+|---|---|---|
+| License | BSL since August 2023 | MPL 2.0 |
+| Who decides the roadmap | HashiCorp, now part of IBM | A Linux Foundation project with a steering committee |
+| State encryption by the tool itself | No, you rely on the backend's encryption | Yes, for state and plan files |
+| `for_each` on provider configurations | Only in HCP Terraform Stacks | Yes, since 1.9 |
+| Managed platform from the same vendor | HCP Terraform, including Stacks | None, third-party platforms support it |
+| Native S3 state locking | Yes | Yes |
+
+Check the current release notes of both before you quote this in an interview. The gap moves every few months.
+
+## Three teams, three answers
+
+**A 12-person company with two AWS accounts and an S3 backend.** No license problem and no missing feature. Staying is fine, and so is switching. The honest recommendation is to leave it alone until there's a reason.
+
+**A company that sells a hosted infrastructure platform and runs Terraform for its customers.** This is the case the license was written about. Legal has to look at it, and OpenTofu is the likely result.
+
+**A bank that must encrypt state with its own keys before it leaves the runner.** Backend encryption with a customer-managed key may already satisfy the requirement. If the policy says the file itself must be encrypted by the client, OpenTofu does that natively, and it becomes a feature decision.
+
+## What to check before you switch
+
+- Scripts, pipeline steps and wrappers that call the `terraform` binary by name.
+- Configurations that read each other's state through `terraform_remote_state`.
+- Features only Terraform has, such as Stacks.
+- Whether your CI platform, policy checks and editor tooling support `tofu`.
+
+The actual procedure, including how to back out, is in [how to migrate from Terraform to OpenTofu](/questions/terraform-vs-opentofu-2026-migration-guide). If Pulumi is also on the table, see [Terraform vs OpenTofu vs Pulumi](/questions/terraform-vs-opentofu-vs-pulumi-iac-showdown-2026).
 
 ## Why interviewers ask this
 
-They're checking if you can tell the difference between a technical migration and an organizational/governance decision. Anyone can say "OpenTofu is a fork of Terraform" - the signal they actually want is whether you understand that the switching cost is usually low, and that the decision turns on who controls the roadmap and which features you depend on. It also tells them if you keep up with ecosystem changes that affect how teams pick tooling.
+They want to hear you separate a licensing decision from a technical one. Plenty of people have an opinion about the fork. Fewer can say what the license restricts, or name one thing that would stop a migration at their last company.
 
 ## Follow-ups to expect
 
-- **What would actually break if you switched?** For most setups, very little. The usual breakage is tooling or scripts that hardcode the `terraform` binary name. Config breaks if it uses a feature the other tool lacks, and configs sharing state via `terraform_remote_state` should migrate dependents first.
-- **Would you recommend switching today?** It depends on the org. Teams uncomfortable depending on a single vendor's licensing decisions, or that want something like state encryption, lean toward OpenTofu. Teams happy with HashiCorp's terms, or built around HCP Terraform and Terraform-only features, have good reasons to stay.
-- **Does the team need to learn anything new?** Not much. HCL, the state model and providers work the same way, so the core skills carry over; what's new is whichever tool-specific features you adopt.
+**Does the BSL mean we have to pay?** No. Using the Terraform CLI for your own infrastructure doesn't need a paid license. The restriction is on offering it to others in competition with HashiCorp's products.
+
+**Can we run both for a while?** On separate configurations, yes. Don't alternate between them on the same state, because OpenTofu can write something Terraform won't read, encrypted state being the obvious case.
+
+**Would the team need retraining?** Very little. The language, plan and apply, modules and state all carry over.
 
 ## The common wrong answer
 
-Candidates often say they're the same tool with different governance and stop there, or swing the other way and recite a feature list with no context. The honest answer is that the fork started over licensing and the feature sets have drifted apart since, so both belong in the decision. Confidently picking a side without naming the actual tradeoff (vendor dependency vs. community governance, and which features you rely on) signals you haven't actually thought about why the fork exists.
+"They're the same, just swap the binary." It was close to true right after the fork. It skips the pipelines, the shared state and the features that have moved apart since. The opposite mistake is recommending a switch on principle without naming one thing the team would gain.

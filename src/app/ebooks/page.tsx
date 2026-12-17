@@ -4,7 +4,7 @@ import Link from 'next/link'
 import EbookPrice from '@/components/EbookPrice'
 import ebooksData from '@/data/ebooks.json'
 import { createPageMetadata, siteConfig } from '@/config/site'
-import { getContents } from '@/lib/catalog'
+import { bundle, getContents, singleBooks, totalQuestions } from '@/lib/catalog'
 import { bookStyle, splitTitle, topicLine } from '@/lib/book-style'
 
 const SITE_URL = siteConfig.url
@@ -26,9 +26,18 @@ const ebooks = (ebooksData as Ebook[]).filter(
   (ebook) => ebook.slug !== 'interview-day-playbook',
 )
 
+// What the interview is about, in the words of a job listing, per book.
+const interviewTopics: Record<string, string> = {
+  'cloud-interview-mastery': 'AWS, Azure or GCP: networking, IAM, cost and disaster recovery',
+  'container-orchestration-journey': 'Kubernetes: scheduling, networking, storage and operators',
+  'infrastructure-automation-mastery': 'Terraform or OpenTofu: state, modules, drift and testing',
+  'modern-cicd-gitops': 'Pipelines, Argo CD or Flux, canary releases and rollbacks',
+  'senior-devops-handbook': 'SRE or on-call: SLOs, observability and incidents',
+}
+
 export const metadata: Metadata = createPageMetadata({
-  title: 'DevOps Interview Ebooks | Cloud, Kubernetes, SRE',
-  description: 'Explore senior DevOps interview ebooks covering AWS, Azure, GCP, Kubernetes, Terraform, CI/CD, GitOps, SRE, observability, security, and reliability.',
+  title: 'DevOps Interview Ebooks: Five Books and a Bundle',
+  description: 'Pick the book that matches your interview: cloud, Kubernetes, Terraform, CI/CD or SRE. Read a full sample answer from each one before you decide.',
   path: '/ebooks',
   imageAlt: 'DevOps and cloud interview ebook collection',
 })
@@ -76,6 +85,30 @@ export default function EbooksPage() {
             The free Interview-Day Playbook is included as a bonus.
           </p>
         </header>
+
+        <section aria-labelledby="choose-heading" className="mb-12 border-t-2 border-ink pt-3.5">
+          <h2 id="choose-heading" className="display-3">Which book fits your interview?</h2>
+          <ul className="mt-3 text-[16px] leading-snug">
+            {singleBooks.map((book) => (
+              <li key={book.slug} className="grid gap-x-6 gap-y-1.5 border-b border-hair py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-baseline">
+                <span>{interviewTopics[book.slug]}</span>
+                <Link href={`/ebooks/${book.slug}`} className="font-semibold underline underline-offset-4 hover:decoration-2">
+                  {splitTitle(book.title).name}
+                </Link>
+                <Link href={`/samples/${book.slug}`} className="underline underline-offset-4 hover:decoration-2">
+                  Read a sample answer
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 max-w-[42em] text-[16px] leading-relaxed text-subtle">
+            Interviewing for a role that covers most of these? The{' '}
+            <Link href={`/ebooks/${bundle.slug}`} className="font-semibold text-ink underline underline-offset-4 hover:decoration-2">
+              five-book bundle
+            </Link>{' '}
+            has all {totalQuestions} questions and costs less than the books bought one by one. The books in it are the same.
+          </p>
+        </section>
 
         <ol>
           {ebooks.map((ebook, i) => {

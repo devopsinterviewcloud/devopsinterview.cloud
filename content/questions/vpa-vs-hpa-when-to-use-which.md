@@ -1,36 +1,83 @@
 ---
-title: VPA vs HPA - When to Use Which?
-description: VPA vs HPA interview question explained: when to use each, how they differ, and why VPA can restart pods to resize them while HPA doesn't.
+title: HPA vs VPA in Kubernetes: When to Use Each
+description: HPA adds pods, VPA resizes them. See when each fits, what happens when both act on CPU, and a safe recommendation-only VPA example for interviews.
 date: 2026-10-22
-keywords: kubernetes, devops interview questions, vpa vs hpa kubernetes, kubernetes autoscaling interview questions, vertical pod autoscaler vs horizontal, kubernetes interview questions experienced
+updated: 2026-12-17
+keywords: hpa vs vpa, vpa vs hpa kubernetes, horizontal pod autoscaler vs vertical pod autoscaler, kubernetes autoscaling interview questions, can you use hpa and vpa together
 category: kubernetes
 youtube: 6FXU0u6rgvo
 ---
 
-Pods either starve for CPU and memory or sit there wasting money on resources nobody's using. This question shows up constantly in Kubernetes interviews because most candidates can recite what VPA and HPA do but can't explain when to reach for each one, or what it actually costs you in practice.
+HPA changes how many pods you run. VPA changes how much CPU and memory each pod asks for. Use HPA when the app can run as several copies and load goes up and down; use VPA when it can't, or when nobody knows what the right requests are. The part interviewers push on is what happens when both watch the same metric.
 
 ## The answer interviewers want
 
-`HPA` (Horizontal Pod Autoscaler) scales pods horizontally when CPU or memory hits a defined threshold. It adds or removes replicas of the same pod spec.
+`HPA` (Horizontal Pod Autoscaler) adds or removes replicas of the same pod spec to keep a metric near its target. CPU and memory are the common ones, but it can also use custom or external metrics such as requests per second or queue length.
 
-`VPA` (Vertical Pod Autoscaler) adjusts the resource `requests` and `limits` on existing pods, it doesn't change the replica count.
+`VPA` (Vertical Pod Autoscaler) watches real usage over time and works out better resource `requests` for each container, scaling `limits` in proportion by default. It never changes the replica count.
 
-Use `HPA` for stateless apps that can handle running as multiple replicas behind a service. Use `VPA` for legacy apps that can't scale horizontally, or workloads with unpredictable resource needs where you don't know the right `requests`/`limits` up front.
+Applying a VPA change has a cost. In `Recreate` mode, VPA evicts pods so they come back with the new requests. Newer releases can resize a running pod with `InPlaceOrRecreate`, but that falls back to eviction when the resize isn't possible. HPA leaves the pods it keeps alone: it adds some on the way up and removes some on the way down.
 
-Here's the part people skip over: in `Recreate` mode, `VPA` applies new resource values by evicting pods so they come back with the new requests. Newer VPA releases can resize in place with `InPlaceOrRecreate`, but that still falls back to eviction when it can't. `HPA` never touches the spec of running pods; it adds replicas on scale-up and terminates some on scale-down.
+## Side by side
+
+| | HPA | VPA |
+|---|---|---|
+| What it changes | Number of replicas | CPU and memory requests, and limits in proportion |
+| What it reacts to | A metric compared with a target you set | Usage history for each container |
+| Ships with Kubernetes | Yes, but CPU and memory need a metrics source such as metrics-server | No, you install it, or the platform offers it (GKE does) |
+| Effect on running pods | None on the pods it keeps | Evicts them, or resizes them in place |
+| Good fit | Stateless services with changing load | Single-instance apps, and workloads nobody has sized |
+| Doesn't help when | The app can't run as more than one copy | One pod already needs more than your largest node |
+
+One trap in the first column: a CPU utilization target is a percentage of the *request*. If a container has no CPU request, HPA can't work out the percentage and won't scale on it.
+
+## What goes wrong when both act on CPU
+
+Take a service using 2,000m of CPU in total, with a request of 500m per pod and an HPA target of 70%.
+
+1. HPA wants each pod at 350m (70% of 500m). 2,000 / 350 rounds up to **6 pods**, each using about 333m.
+2. VPA sees pods using 333m against a 500m request and lowers the request to, say, 350m.
+3. The HPA target is now 245m per pod. 2,000 / 245 rounds up to **9 pods**, each using about 222m.
+4. VPA sees 222m and lowers the request again.
+
+Load never changed, but the service keeps drifting toward many tiny pods until it hits `maxReplicas` or VPA's minimum. That's the fight people mean when they say not to combine them.
+
+Two ways out: let HPA scale on something VPA doesn't touch, such as requests per second, or keep VPA in recommendation mode and apply its numbers yourself.
+
+## A safe way to start with VPA
+
+With `updateMode: "Off"`, VPA only records what it would have done. Nothing gets evicted:
+
+```yaml
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: api
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: api
+  updatePolicy:
+    updateMode: "Off"
+```
+
+Let it watch at least one full traffic cycle, then read the recommendation with `kubectl describe vpa api`. The `Target` value is the request it suggests, with a lower and upper bound around it. Put the number in Git, deploy it like any other change, then set your HPA target against the corrected request.
 
 ## Why interviewers ask this
 
-They're checking whether you understand the mechanism, not just the acronym. Anyone can say "HPA scales pods, VPA scales resources." The real signal is whether you know the operational tradeoff: VPA's restart behavior makes it a poor fit for anything latency-sensitive or stateful without careful rollout planning. This also tells them if you've actually run these in production versus just read the docs.
+They're checking whether you understand the mechanism, not just the acronym. Knowing that HPA's percentage depends on the request, and that VPA changes the request, tells them you've seen why the two can't be configured separately.
 
 ## Follow-ups to expect
 
-**Can you run VPA and HPA on the same workload?** This is a common trap question. If both are configured to react to CPU or memory, they can fight each other, VPA changing requests while HPA is making scaling decisions based on those same metrics. The safer pattern is to use VPA in recommendation-only mode alongside HPA, or split the metrics they act on.
+**What happens during a VPA eviction if the app has one replica?** It's down until the replacement is ready. By default the VPA updater won't evict pods from a workload with fewer than two replicas, so new values only land when the pod restarts for another reason.
 
-**What happens to an app during a VPA-triggered restart if it's a single replica?** It's down until its replacement is ready. That's why the VPA updater, by default, won't evict pods from a workload with fewer than two replicas; new values only land when the pod restarts for another reason. This is exactly why VPA is a better fit for workloads that can tolerate a restart, not for anything requiring continuous availability without redundancy.
+**Why not just always use HPA?** Because it assumes more copies are safe and useful. An app with in-memory state, a singleton worker or a per-instance license can't scale that way, so a bigger pod is the only move left.
 
-**Why wouldn't you just always use HPA?** Because HPA assumes your app can run as multiple replicas safely. Legacy apps with in-memory state, singleton processes, or licensing tied to a single instance can't do that, so scaling resources vertically is the only option.
+**Neither of them adds nodes. What does?** A node autoscaler. If HPA asks for pods that don't fit, they stay Pending until something like [Karpenter or Cluster Autoscaler](/questions/karpenter-vs-cluster-autoscaler-node-scaling-compared) adds capacity.
+
+**What about resizing a pod without a restart?** Kubernetes can change CPU and memory on a running pod, which is what VPA's in-place mode builds on. [In-place pod resizing](/questions/k8s-in-place-pod-scaling-no-restart-required) has its own limits.
 
 ## The common wrong answer
 
-Most candidates give a textbook definition, HPA adds pods, VPA adjusts resources, and stop there. They miss the operational cost: VPA usually applies changes by evicting pods, which hurts single-replica apps, while HPA leaves the pods it keeps alone. Without naming that tradeoff, the answer sounds memorized rather than understood, and it misses the follow-up about why running both together can cause conflicts.
+Most candidates define both and stop: HPA adds pods, VPA adjusts resources. Some add "never use them together", which is too strong. They work together fine as long as they don't act on the same signal, and saying why is what makes the answer sound like experience.

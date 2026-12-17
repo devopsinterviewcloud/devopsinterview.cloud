@@ -1,14 +1,40 @@
 ---
-title: Terraform Mono-Repo Design for 20 AWS Accounts
+title: Terraform Monorepo for 20 AWS Accounts: State and CI
 description: One Terraform repo for twenty AWS accounts: directory-per-account state, role assumption, changed-path CI, pinned modules, drift checks and bootstrapping.
 date: 2026-09-10
-keywords: terraform mono-repo, terraform multiple aws accounts, terraform workspaces vs directories, terraform state isolation, terraform drift detection, terraform interview questions
+updated: 2026-12-17
+keywords: terraform monorepo, terraform mono-repo, terraform multiple aws accounts, terraform workspaces vs directories, terraform state isolation, terraform drift detection, terraform interview questions
 source_video_id: UkupNeFXGAo
 ---
 
 "Your platform team manages twenty AWS accounts: dev, staging, prod and a handful of product-team sandboxes. All of the infrastructure is Terraform. Structure a single repository so that one engineer can safely deploy to one account without touching another. Walk me through the design." The prompt is deliberately open-ended. A strong answer is not about knowing a CLI flag; it shows how you reason about isolation, blast radius and team safety at a scale where a copy-paste mistake reaches production. There is also a tempting first answer, "use workspaces, one per account", and the follow-up questions probe whether you know where that holds and where it breaks: for deployments that need separate credentials and access controls, CLI workspaces alone are unsuitable.
 
-The video version walks the same design if you prefer to watch it:
+Here's the shape of the answer. The company and account numbers are made up for this walkthrough; the configuration is meant to be adapted.
+
+```
+infra-repo/
+├── modules/                        shared building blocks, no state of their own
+│   ├── vpc/
+│   ├── eks/
+│   └── iam-baseline/
+├── accounts/                       one root module and one state file per account
+│   ├── prod-111111111111/
+│   │   ├── backend.tf              state bucket inside the prod account
+│   │   ├── providers.tf            assumes a role in the prod account only
+│   │   ├── main.tf
+│   │   └── terraform.tfvars
+│   ├── staging-222222222222/
+│   └── sandbox-eng-333333333333/
+└── .github/workflows/terraform.yml
+```
+
+| Step | What runs | Which role | Who approves |
+|---|---|---|---|
+| Pull request opened | Plan, only for the accounts whose files changed | Plan role: reads infrastructure and state, changes neither | Reviewers read the plan |
+| Merge to `main` | Apply, for the same accounts | Deploy role, one per account | Required reviewers for staging and production |
+| Every night | Refresh-only plan for every account | Plan role | Nobody, it only reports drift |
+
+The rest of this post explains why each piece is there. The video walks the same design if you prefer to watch it:
 
 <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:8px;margin:1.5rem 0">
   <iframe src="https://www.youtube-nocookie.com/embed/UkupNeFXGAo" title="Terraform Mono-Repo for 20 AWS Accounts" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0" allowfullscreen loading="lazy"></iframe>
@@ -28,24 +54,7 @@ The design therefore has to deliver three things:
 
 ## Repo layout: one root module per account
 
-```
-infra-repo/
-├── modules/
-│   ├── vpc/
-│   ├── eks/
-│   └── iam-baseline/
-├── accounts/
-│   ├── prod-111111111111/
-│   │   ├── backend.tf
-│   │   ├── providers.tf
-│   │   ├── main.tf
-│   │   └── terraform.tfvars
-│   ├── staging-222222222222/
-│   └── sandbox-eng-333333333333/
-└── .github/workflows/terraform.yml
-```
-
-Two top-level directories carry the design. `modules/` holds reusable child modules: the VPC, the EKS cluster, the IAM baseline every account receives. They declare resources, variables, outputs and their `required_providers`, but they contain no `backend` block and no `provider` configuration blocks; the calling root module supplies those. `accounts/` holds one subdirectory per AWS account, named with a human-readable label plus the account ID so nobody has to remember which twelve-digit number is prod. Each account directory is a complete, independent Terraform root module with its own backend, its own provider configuration, its own tfvars and its own calls into the shared modules.
+Two top-level directories in the tree above carry the design. `modules/` holds reusable child modules: the VPC, the EKS cluster, the IAM baseline every account receives. They declare resources, variables, outputs and their `required_providers`, but they contain no `backend` block and no `provider` configuration blocks; the calling root module supplies those. `accounts/` holds one subdirectory per AWS account, named with a human-readable label plus the account ID so nobody has to remember which twelve-digit number is prod. Each account directory is a complete, independent Terraform root module with its own backend, its own provider configuration, its own tfvars and its own calls into the shared modules.
 
 One detail to say out loud, because a common variant of this layout gets it wrong: there is no shared `globals/variables.tf`. Terraform only loads the `.tf` files in the root module's own directory, so a variable declared in a sibling directory is never read. Values that genuinely apply to every account belong in a small module that returns them as outputs, or in a common tfvars file that each pipeline passes with `-var-file`.
 
@@ -118,7 +127,7 @@ jobs:
     outputs:
       accounts: ${{ steps.changed.outputs.accounts }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # the default depth of 1 has no base branch to diff against
       - id: changed
@@ -148,11 +157,11 @@ jobs:
     env:
       TF_VAR_terraform_role_name: TerraformPlanRole   # read-only chain for PR code
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.16.2   # the default is latest; pin and bump deliberately
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::999999999999:role/GitHubActionsPlan
           aws-region: us-east-1
@@ -196,7 +205,7 @@ Relative paths are simple and refactor-friendly, and they are the right default 
 
 ## The pushback: "why not just workspaces?"
 
-If this lands after you have explained the layout, answer in terms of failure modes rather than taste. Workspaces share one backend configuration and one set of provider blocks; per-workspace conditionals can vary the values, but they are not a credential or access-control boundary, and a mistake in the shared parts reaches every environment. Workspace selection is mutable state in the operator's shell (or the `TF_WORKSPACE` variable), which is exactly the kind of thing that goes wrong under pressure. Directories remove that hidden step: the configuration in front of you names the account it targets, and `allowed_account_ids` plus IAM stop a wrong-account run from succeeding.
+Our shorter page on [Terraform workspaces](/questions/terraform-workspaces-multi-environment-management) covers the basics. If this question lands after you have explained the layout, answer in terms of failure modes rather than taste. Workspaces share one backend configuration and one set of provider blocks; per-workspace conditionals can vary the values, but they are not a credential or access-control boundary, and a mistake in the shared parts reaches every environment. Workspace selection is mutable state in the operator's shell (or the `TF_WORKSPACE` variable), which is exactly the kind of thing that goes wrong under pressure. Directories remove that hidden step: the configuration in front of you names the account it targets, and `allowed_account_ids` plus IAM stop a wrong-account run from succeeding.
 
 Then give workspaces their due. Short-lived, near-identical environments inside a single account, such as a per-branch preview stack torn down when the PR closes, are what workspaces are good at. Account-level isolation across twenty accounts with different credentials is not.
 
@@ -295,6 +304,6 @@ Enable versioning on every state bucket: HashiCorp recommends it because it lets
 5. Drift detection is a scheduled `plan -refresh-only -detailed-exitcode` across every account, alerting on exit 2 and treating errors separately.
 6. New accounts are bootstrapped uniformly, by a StackSet or Control Tower customization, or by a documented local-backend bootstrap root followed by a state migration.
 
-Land that and the natural follow-up is Terragrunt, which exists to remove the repeated backend and provider configuration this design puts in twenty folders and adds dependency ordering between roots; be ready to explain what it buys and what it costs.
+Land that and the natural follow-up is [Terragrunt](/questions/terragrunt-dry-terraform-at-scale), which exists to remove the repeated backend and provider configuration this design puts in twenty folders and adds dependency ordering between roots; be ready to explain what it buys and what it costs.
 
 Multi-account layout is one of the design questions Terraform interviews go deep on, alongside state internals, module design, drift and day-2 operations. [Infrastructure as Code: Terraform & OpenTofu](/ebooks/infrastructure-automation-mastery) works through all of it with 50 senior-level interview questions, worked answers and the production reasoning behind them. It is one of the five books in the [DevOps Interview Mastery bundle](/ebooks/complete-devops-mastery-bundle), and every purchase includes the free Interview-Day Playbook with a day-of checklist and behavioural answer frameworks.

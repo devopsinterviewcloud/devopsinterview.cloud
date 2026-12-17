@@ -95,6 +95,16 @@ const nextConfig = {
       // The Playbook stopped being a standalone product (now a free bonus); Google
       // still has the old URL, so send it to the catalog instead of a 404.
       { source: '/ebooks/interview-day-playbook', destination: '/ebooks', permanent: true },
+      // Question pages merged into a fuller page on the same topic.
+      ...[
+        ['opentofu-vs-terraform-2026-should-you-switch-now', 'opentofu-vs-terraform-should-you-switch'],
+        ['api-gateway-vs-service-mesh-different-problems', 'service-mesh-vs-api-gateway-when-to-use-which'],
+        ['docker-bridge-vs-host-vs-none-3-network-modes', 'docker-networking-bridge-host-none-overlay'],
+        ['buildkit-secrets-stop-baking-keys-into-images', 'docker-build-secrets-don-t-leak-credentials'],
+        ['multi-stage-builds-cut-image-size-80', 'multi-stage-builds-shrink-and-secure-your-images'],
+        ['drift-detection-when-reality-doesn-t-match-code', 'detecting-infrastructure-drift-before-it-breaks-production'],
+        ['software-supply-chain-security-sbom-explained', 'sbom-explained-software-bill-of-materials-in-30s'],
+      ].map(([from, to]) => ({ source: `/questions/${from}`, destination: `/questions/${to}`, permanent: true })),
       // Short addresses read out at the end of YouTube Shorts, where links can't be
       // clicked. The tags tell a typed visit from a Short apart from a direct one.
       ...[

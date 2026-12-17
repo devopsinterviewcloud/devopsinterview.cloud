@@ -1,41 +1,65 @@
 ---
-title: MLOps vs DevOps - What's Different?
-description: A common MLOps interview question: what separates MLOps from DevOps. Covers model drift, data versioning, and monitoring differences.
+title: MLOps vs DevOps: What Changes in the Release Pipeline?
+description: MLOps vs DevOps compared stage by stage, with one model release worked through: what you version, what blocks a release, what you monitor and how you roll back.
 date: 2026-10-22
-keywords: mlops, devops interview questions, mlops vs devops, mlops interview questions, devops vs mlops differences, machine learning operations
+updated: 2026-12-17
+keywords: mlops vs devops, devops vs mlops, mlops pipeline, mlops interview questions, model drift monitoring, machine learning operations
 category: mlops
 youtube: jRXAettez7g
 ---
 
-A lot of candidates walk into platform and MLOps interviews assuming the job is just DevOps with Python notebooks. Interviewers ask this question specifically to find out if you understand that, and why that assumption falls apart in production.
+MLOps keeps everything in a DevOps pipeline and adds the parts that come from shipping something trained on data. The same code can produce a better or worse model depending on that data, and a model that was right in March can be wrong in June without anyone deploying anything.
 
 ## The answer interviewers want
 
-DevOps deploys code. Code does the same thing today that it did yesterday, unless someone changes it. MLOps deploys models, and models change behavior over time even when nobody touches the code. The data flowing through them shifts, and the model's predictions drift with it.
+In DevOps, you test whether the code does what it should, ship it, and watch whether the service is healthy. In MLOps you do all of that and answer two more questions: is this model good enough to replace the current one, and is it still good now?
 
-That difference forces MLOps to add three things DevOps pipelines don't normally need:
+A common way to put this is that "models change over time". Be careful with it. A deployed model gives the same output for the same input, unless it samples at random. What changes is the world sending it inputs, so predictions that used to be right stop being right.
 
-- **Data versioning** - you need to know exactly which dataset trained which model version, not just which commit built which artifact.
-- **Model monitoring** - tracking whether the model's predictions are still accurate, not just whether the service is up.
-- **Retraining pipelines** - automated or semi-automated processes to refresh the model when its performance degrades.
+## Stage by stage
 
-The real difference, though, isn't the tooling. It's what you watch. A DevOps pipeline mostly watches system health: is the service up, is latency acceptable, are error rates normal. MLOps has to watch model quality on top of that: is the model's accuracy holding up, are the input features drifting, is the recommendation engine still recommending things people actually click. A model can pass every infrastructure health check and still be quietly wrong.
+| Stage | DevOps | What MLOps adds |
+|---|---|---|
+| Version | Code and dependencies | The training data, features and parameters behind each model |
+| Build | Compile and package | Train, which can take hours on GPUs and isn't always exactly repeatable |
+| Test | Pass or fail | A score compared with the current model, overall and for groups you care about |
+| Release | Canary or blue-green | Shadow runs, where the new model predicts on live traffic and nobody uses the answer |
+| Monitor | Uptime, errors, latency | Input drift and prediction quality |
+| Roll back | Previous version of the code | Previous model, together with the feature code it expects |
+| What triggers a release | A code change | A code change, new data, or falling quality |
+
+## One release, worked through
+
+A payments team wants to replace the model that flags fraud.
+
+**The gate.** The current model catches 80% of fraud and wrongly flags 0.5% of good payments. The candidate catches 84% and wrongly flags 0.9%. Is it better? At a million good payments a month, 0.4 points more means 4,000 extra customers with a declined card. A single accuracy number would have hidden that. The release rule has to name both figures, and the business has to agree to it.
+
+**The shadow run.** The candidate scores live payments for a week without acting on them. That catches problems no offline test would, such as a feature that arrives late in production or is computed differently there than it was in training.
+
+**The canary.** It decides for 5% of payments. The team watches latency and errors, as with any service, plus the share of payments being flagged.
+
+**The wait.** Nobody knows yet if its decisions were right. Chargebacks can take weeks to arrive. Until then, the team watches proxies: whether inputs look like the training data, and whether the flag rate has jumped.
+
+**The rollback.** The registry's "production" pointer goes back to the old model. This works only if the old feature code is still running, so both versions are kept until the new one has proved itself.
+
+A web service could have skipped the gate arithmetic, the shadow run and the wait. That's the difference in practice.
 
 ## Why interviewers ask this
 
-This question separates people who've only shipped application code from people who've actually operated a model in production. Anyone can recite "CI/CD for ML." Interviewers want to hear that you understand model behavior degrades silently, and that uptime dashboards won't catch that. It's a quick way to test whether you think in terms of system health only, or whether you also think about output quality over time.
+They want to know if you'd notice a model that's up, fast and wrong. Every infrastructure dashboard would be green, and only the business figures would show it.
 
 ## Follow-ups to expect
 
-**How would you detect that a model needs retraining?**
-You'd watch business and accuracy metrics for the model's predictions, not just service health, since a model can be fully "up" while its predictions quietly degrade.
+**How do you detect drift without labels?** Compare the distribution of each input, and of the predictions, with a reference window from training. It tells you that something changed, not that the model got worse, so treat it as a reason to look.
 
-**Why does data versioning matter if you already version your code?**
-Because the model's behavior depends on what data trained it, not just what code built it. Without tracking the dataset version alongside the model version, you can't reproduce or debug a given model's behavior.
+**When do you retrain?** When measured quality drops below an agreed level, or on a schedule if labels arrive too late to wait for. Retraining automatically is fine. Releasing the result automatically needs the same gate as any other candidate.
 
-**What happens if you only monitor system health for a model in production?**
-You'd catch outages and latency problems but miss the model itself going wrong, since accuracy and business-metric drift don't show up in infrastructure dashboards.
+**What does a DevOps engineer already know that carries over?** Most of it: CI, containers, infrastructure as code, progressive delivery and incident response. The gaps are usually data versioning, evaluation and GPU scheduling.
+
+**Do you need a feature store?** Not to start with. It helps once several models share features and training and serving begin to disagree. See [feature stores](/questions/feature-stores-3-reasons-your-ml-pipeline-needs-one).
+
+For longer answers on pipelines, registries and drift, see [MLOps interview questions](/blog/mlops-interview-questions).
 
 ## The common wrong answer
 
-The typical wrong answer is "MLOps is just DevOps plus Jupyter notebooks and some extra YAML for training jobs." That misses the core point entirely: the thing being deployed changes behavior on its own over time, which is why monitoring has to extend beyond system health into whether the model's outputs are still good.
+"MLOps is DevOps plus notebooks." Notebooks are how a model starts. The work is in deciding whether one is good enough to ship, and noticing when that stops being true.

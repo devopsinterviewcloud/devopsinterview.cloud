@@ -84,7 +84,15 @@ export async function generateMetadata({
     "complete-devops-mastery-bundle": "Complete DevOps Interview Ebook Bundle | Cloud & SRE",
   };
   const title = seoTitles[ebook.slug] ?? truncateMetadataText(ebook.title, 58);
-  const description = truncateMetadataText(ebook.description);
+  const seoDescriptions: Record<string, string> = {
+    "cloud-interview-mastery": "50 senior cloud interview questions across AWS, Azure and GCP, each with a 30-second answer, the deep dive, the tradeoffs and follow-ups. Read a sample free.",
+    "container-orchestration-journey": "52 senior Kubernetes interview questions, from scheduling and networking to operators. Each has a 30-second answer, the tradeoffs and follow-ups. Sample free.",
+    "infrastructure-automation-mastery": "50 Terraform and OpenTofu interview questions on state, modules, drift, testing and delivery, with 30-second answers and follow-ups. Read a sample free.",
+    "modern-cicd-gitops": "50 CI/CD and GitOps interview questions on pipelines, Argo CD, Flux, canary releases and supply-chain security, with worked answers. Read a sample free.",
+    "senior-devops-handbook": "50 SRE interview questions on SLOs, observability, incident command, production debugging and resilience, with worked answers. Read a sample free.",
+    "complete-devops-mastery-bundle": "All five DevOps interview ebooks: 252 questions on cloud, Kubernetes, Terraform, CI/CD and SRE, for less than buying them separately. Free sample PDF.",
+  };
+  const description = seoDescriptions[ebook.slug] ?? truncateMetadataText(ebook.description);
   const image = `${SITE_URL}${ebook.coverUrl}`;
   return {
     title: { absolute: title },

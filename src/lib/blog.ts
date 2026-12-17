@@ -11,7 +11,9 @@
  */
 import fs from 'fs'
 import path from 'path'
-import { marked } from 'marked'
+import { articleProducts } from '@/lib/catalog'
+import { renderMarkdown } from '@/lib/markdown'
+import { closest, type Linkable } from '@/lib/related'
 
 const BLOG_DIR = path.join(process.cwd(), 'content', 'blog')
 
@@ -20,6 +22,7 @@ export type BlogPost = {
   title: string
   description: string
   date: string // ISO yyyy-mm-dd (publish date, shown + used in sitemap/JSON-LD)
+  updated: string // last real content change, defaults to date
   keywords: string[]
   readingMinutes: number
   html: string
@@ -52,9 +55,10 @@ function loadPost(file: string): BlogPost {
     title: fm.title ?? slug,
     description: fm.description ?? '',
     date: fm.date ?? '2026-01-01',
+    updated: fm.updated ?? fm.date ?? '2026-01-01',
     keywords: (fm.keywords ?? '').split(',').map((k) => k.trim()).filter(Boolean),
     readingMinutes: Math.max(1, Math.round(words / 220)),
-    html: marked.parse(body, { async: false }) as string,
+    html: renderMarkdown(body),
   }
 }
 
@@ -72,4 +76,62 @@ export function getPost(slug: string): BlogPost | null {
   const file = path.join(BLOG_DIR, `${slug}.md`)
   if (!fs.existsSync(file)) return null
   return loadPost(`${slug}.md`)
+}
+
+const asLinkable = (post: BlogPost) => ({ ...post, category: articleProducts[post.slug] })
+
+/** Posts closest in topic, favouring the ones that share a book. */
+export function relatedPosts(post: BlogPost, limit = 3): BlogPost[] {
+  const all = getAllPosts().map(asLinkable)
+  const own = asLinkable(post)
+  const sameBook = all.filter((p) => p.category === own.category && p.slug !== post.slug)
+  return [...new Set([...closest(own, all, limit), ...sameBook])].slice(0, limit)
+}
+
+// The broad article for each question category, so the main guides are one click
+// from every question on their topic.
+const categoryArticles: Record<string, string> = {
+  aws: 'aws-vpc-interview-questions',
+  azure: 'aws-azure-gcp-which-certification-first',
+  career: 'devops-interview-preparation-roadmap',
+  cicd: 'argo-cd-interview-questions',
+  compliance: 'devsecops-pipeline-from-scratch',
+  config_mgmt: 'terraform-interview-questions',
+  devsecops: 'devsecops-pipeline-from-scratch',
+  docker: 'docker-image-optimization-multi-stage-builds',
+  finops: 'kubernetes-cost-optimization-200-node-cluster',
+  gcp: 'aws-azure-gcp-which-certification-first',
+  gitops: 'argo-cd-interview-questions',
+  iac: 'terraform-interview-questions',
+  kubernetes: 'kubernetes-interview-questions-2026',
+  linux: 'devops-interview-preparation-roadmap',
+  microservices: 'kubernetes-networking-interview-questions',
+  mlops: 'mlops-interview-questions',
+  networking: 'kubernetes-networking-interview-questions',
+  observability: 'sre-interview-questions',
+  platform_eng: 'kubernetes-multi-tenancy-shared-cluster-design',
+  scenario: 'kubernetes-production-debugging-walkthrough',
+  sre: 'sre-interview-questions',
+  terraform: 'terraform-interview-questions',
+}
+
+let postsCache: BlogPost[] | undefined
+
+/**
+ * Articles for a question page: posts that already link to it, then a close match
+ * on the same book's topic, then the category's broad article.
+ */
+export function postsForQuestion(question: Linkable & { category: string; productSlug?: string }, limit = 2): BlogPost[] {
+  const posts = (postsCache ??= getAllPosts())
+  const citing = posts.filter((p) => p.html.includes(`href="/questions/${question.slug}"`))
+  const sameTopic = posts.map(asLinkable).filter((p) => p.category === question.productSlug)
+  const picks = [
+    ...citing.map((p) => p.slug),
+    ...closest({ ...question, category: question.productSlug }, sameTopic, limit, 2).map((p) => p.slug),
+    categoryArticles[question.category],
+  ]
+  return [...new Set(picks)]
+    .map((slug) => posts.find((p) => p.slug === slug))
+    .filter((p): p is BlogPost => p !== undefined)
+    .slice(0, limit)
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getAllQuestions, categoryLabel, productForCategory } from '@/lib/questions'
+import { getAllTopics, topicHref } from '@/lib/topics'
 import { createPageMetadata } from '@/config/site'
 import TrackedLink from '@/components/TrackedLink'
 import { bundle, totalQuestions, BUNDLE_SLUG } from '@/lib/catalog'
@@ -23,6 +24,7 @@ export default function QuestionsIndexPage() {
     byCategory.set(q.category, list)
   }
   const categories = [...byCategory.entries()].sort((a, b) => b[1].length - a[1].length)
+  const topics = getAllTopics()
 
   return (
     <main id="main" className="pb-16 text-[17px]">
@@ -43,18 +45,36 @@ export default function QuestionsIndexPage() {
               AI infrastructure and MLOps interview questions
             </Link>
           </p>
+          <nav aria-label="Topics" className="mt-6">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 text-[16px]">
+              {categories.map(([category]) => (
+                <li key={category}>
+                  <a href={`#${category}`} className="font-semibold underline underline-offset-4 hover:decoration-2">
+                    {categoryLabel(category)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </header>
 
         <div className="gap-x-6 lg:columns-2">
           {categories.map(([category, list]) => {
             const product = productForCategory(category)
             return (
-              <section key={category} className="mb-10 break-inside-avoid border-t-2 border-ink pt-3.5">
+              <section key={category} id={category} className="mb-10 scroll-mt-6 break-inside-avoid border-t-2 border-ink pt-3.5">
                 <h2 className="flex items-center gap-3">
                   <span className={`size-3 shrink-0 ${bookStyle(product?.id ?? 'bundle').square}`} aria-hidden="true" />
                   <span className="display-3">{categoryLabel(category)}</span>
                   <span className="meta text-subtle">({list.length})</span>
                 </h2>
+                {topics.some((t) => t.category === category) && (
+                  <p className="mt-2 text-[16px]">
+                    <Link href={topicHref(category)} className="font-semibold underline underline-offset-4 hover:decoration-2">
+                      Start with the {categoryLabel(category)} practice exercise
+                    </Link>
+                  </p>
+                )}
                 <ul className="mt-3 text-[16px] leading-snug">
                   {list.map((q) => (
                     <li key={q.slug} className="py-1">

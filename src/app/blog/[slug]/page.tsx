@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { getAllPosts, getPost } from '@/lib/blog'
+import { getAllPosts, getPost, relatedPosts } from '@/lib/blog'
 import { siteConfig, truncateMetadataText } from '@/config/site'
 import TrackedLink from '@/components/TrackedLink'
 import { bundle, getContents, productForArticle, sampleHrefFor, totalQuestions, BUNDLE_SLUG } from '@/lib/catalog'
@@ -16,6 +16,9 @@ const inlineLink = 'font-semibold text-ink underline underline-offset-4 hover:de
 const SITE_URL = siteConfig.url
 
 export const dynamicParams = false
+
+const longDate = (date: string) =>
+  new Date(date + 'T00:00:00Z').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
 
 export function generateStaticParams() {
   return getAllPosts().map((p) => ({ slug: p.slug }))
@@ -47,7 +50,7 @@ export async function generateMetadata({
       url,
       type: 'article',
       publishedTime: post.date,
-      modifiedTime: post.date,
+      modifiedTime: post.updated,
       locale: siteConfig.locale,
       siteName: siteConfig.name,
       images: [{ url: image, width: 1200, height: 630, alt: post.title }],
@@ -69,6 +72,7 @@ export default async function BlogPostPage({
   const contents = getContents(product.slug)
   const style = bookStyle(product.id)
   const topic = mapped && !mapped.isBundle ? topicLine(mapped.title) : 'Blog'
+  const related = relatedPosts(post)
 
   const url = `${SITE_URL}/blog/${post.slug}`
   const jsonLd = {
@@ -78,7 +82,7 @@ export default async function BlogPostPage({
     headline: post.title,
     description: post.description,
     datePublished: post.date,
-    dateModified: post.date,
+    dateModified: post.updated,
     image: `${SITE_URL}${siteConfig.ogImage}`,
     inLanguage: siteConfig.language,
     isAccessibleForFree: true,
@@ -123,9 +127,13 @@ export default async function BlogPostPage({
               <span className={`chip ${style.fill}`}>{topic}</span>
               <h1 className="display-2 mt-5 text-[40px] sm:text-[56px]">{post.title}</h1>
               <p className="meta mt-5 text-subtle">
-                <time dateTime={post.date}>
-                  {new Date(post.date + 'T00:00:00Z').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })}
-                </time>
+                <time dateTime={post.date}>{longDate(post.date)}</time>
+                {post.updated !== post.date && (
+                  <>
+                    <span className="mx-2">·</span>
+                    Updated <time dateTime={post.updated}>{longDate(post.updated)}</time>
+                  </>
+                )}
                 <span className="mx-2">·</span>
                 {post.readingMinutes} min read
               </p>
@@ -186,6 +194,21 @@ export default async function BlogPostPage({
               </TrackedLink>
             </p>
           </BookCallout>
+
+          {related.length > 0 && (
+            <section className="mt-14 border-t-2 border-ink pt-3.5">
+              <h2 className="display-3">Related articles</h2>
+              <ul className="mt-3 text-[16px] leading-snug">
+                {related.map((p) => (
+                  <li key={p.slug} className="border-b border-hair py-2.5">
+                    <Link href={`/blog/${p.slug}`} className="underline-offset-4 hover:underline">
+                      {p.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <SampleSignupSection source="blog-sample" className="mt-14" />
         </div>

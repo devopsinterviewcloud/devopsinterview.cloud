@@ -83,7 +83,7 @@ Deployment rights are a privilege path of their own that the `bind` checks do no
 
 ## How do you isolate tenant network traffic with NetworkPolicies?
 
-By default, any pod in a cluster can reach any other pod. The multi-tenant baseline is a default-deny NetworkPolicy in every namespace from the moment it exists, applied by the provisioning pipeline so no team has to remember it:
+By default, any pod in a cluster can reach any other pod ([the three rules that fix it](/questions/network-policies-stop-lateral-movement-in-3-rules)). The multi-tenant baseline is a default-deny NetworkPolicy in every namespace from the moment it exists, applied by the provisioning pipeline so no team has to remember it:
 
 ```yaml
 apiVersion: networking.k8s.io/v1
@@ -176,7 +176,7 @@ PriorityClasses do less against eviction than is often assumed. Priority decides
 
 ## Which admission policies does a multi-tenant cluster need?
 
-Admission control checks every object against your standards before it is stored. Three layers are worth naming in an interview.
+Admission control checks every object against your standards before it is stored. Three layers are worth naming in an interview. ([Kyverno vs OPA](/questions/kyverno-vs-opa-kubernetes-policy-engines-compared) compares the two usual policy engines.)
 
 **Pod Security Admission** is built in. Labelling tenant namespaces with `pod-security.kubernetes.io/enforce: restricted` rejects privileged containers, host namespaces, hostPath volumes and containers allowed to run as root, which closes the easiest paths from a container to its node. Tenants cannot remove the label while their roles have no write access to Namespace objects.
 

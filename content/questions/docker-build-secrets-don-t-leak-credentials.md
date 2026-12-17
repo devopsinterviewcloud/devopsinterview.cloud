@@ -1,32 +1,110 @@
 ---
-title: Docker Build Secrets - Don't Leak Credentials
-description: How to handle secrets in Docker builds using BuildKit mount=type=secret and multi-stage builds without leaking them into image layers.
+title: Docker Build Secrets: Using BuildKit Secret Mounts
+description: See a token leak through a Docker build ARG, fix it with a BuildKit secret mount, then check the image history and every layer to prove it's gone.
 date: 2026-10-22
-keywords: docker, devops interview questions, docker build secrets, docker secrets interview questions, docker build credentials leak, docker mount type secret
+updated: 2026-12-17
+keywords: docker build secrets, buildkit secrets, docker mount type secret, docker build arg secret, docker build credentials leak, docker interview questions
 category: docker
 youtube: uoRIYXL6NoQ
 ---
 
-A classic Docker interview question: how do you pass credentials, API keys, or private repo tokens into a build without them ending up baked into the final image? It trips up a lot of candidates because the obvious answers all leave a trail.
+To use a token during `docker build` without leaving it in the image, mount it with `RUN --mount=type=secret`. Build arguments, environment variables and copied files all leave a trace that anyone who can pull the image can read.
 
 ## The answer interviewers want
 
-The core problem is that Docker images are built from layers, and anything left on disk at the end of a `RUN` or `COPY` step gets committed to a layer. If you copy a secrets file in and then delete it in a later step, the file is gone from the final filesystem view, but it's still sitting in the image history. `docker history` shows the step that added it, and anyone who pulls apart the layers can recover it.
+An image is a stack of layers plus a record of how each was made. Whatever is on disk at the end of a step stays in that layer, even if a later step deletes it. Build arguments used by a `RUN` step are written into the history.
 
-The fix is BuildKit's secret mount: `RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci`. This mounts the secret into the container filesystem only for the duration of that specific `RUN` instruction. It's never written to a layer, so it doesn't persist in the image at all.
+A BuildKit secret mount avoids both. The secret appears as a file for the length of one `RUN` instruction and is never written to a layer. Use it in a build stage, then copy only the finished artifact into a clean final stage.
 
-The part most people miss is pairing this with multi-stage builds. Use the secret in your build stage, do whatever you need with it, then in your final stage only `COPY --from=build` the compiled artifacts over. The build stage with the secret mount never ships. The result is a build that can safely use credentials and a final image with no trace of them, as long as the artifacts you copy over don't have the secret baked in.
+## The leak, in three lines
+
+```dockerfile
+FROM alpine:3.22
+ARG API_TOKEN
+RUN echo "$API_TOKEN" | wc -c > /token-length.txt
+```
+
+This never saves the token to a file. Build it with a dummy value and look at the history:
+
+```bash
+docker build --build-arg API_TOKEN=dummy-token-123 -t arg-demo .
+docker history --no-trunc arg-demo
+# |1 API_TOKEN=dummy-token-123 /bin/sh -c echo "$API_TOKEN" | wc -c > /token-length.txt
+```
+
+There it is in plain text, for anyone with the image.
+
+## The fix
+
+```dockerfile
+# syntax=docker/dockerfile:1
+FROM alpine:3.22
+RUN --mount=type=secret,id=api_token wc -c < /run/secrets/api_token > /token-length.txt
+```
+
+```bash
+docker build --secret id=api_token,src=token.txt -t secret-demo .
+```
+
+The step reads the file at `/run/secrets/api_token`, the default path for that id. We ran both builds on 17 December 2026. The ARG image had the token in its history and its image config. The secret-mount image had no match in the history or in any layer, and its `/token-length.txt` held 16, so the step really did read the token (15 characters and a newline).
+
+A more typical case is a private npm registry:
+
+```dockerfile
+# syntax=docker/dockerfile:1
+FROM node:24 AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci
+COPY . .
+RUN npm run build
+
+FROM nginx:stable-alpine
+COPY --from=build /app/dist /usr/share/nginx/html
+```
+
+For private Git repositories over SSH, `--mount=type=ssh` does the same job with your SSH agent.
+
+## Prove the secret isn't in there
+
+Search the history, then every layer:
+
+```bash
+docker history --no-trunc secret-demo | grep dummy-token-123
+
+mkdir layers && docker save secret-demo | tar -x -C layers
+find layers -type f -exec sh -c \
+  'gzip -dcf "$1" | grep -aq dummy-token-123 && echo "found in $1"' _ {} \;
+```
+
+Both should print nothing. Run the same commands against an image built with `ARG` first, so you know the check can fail.
+
+## What each approach leaves behind
+
+| Approach | What remains |
+|---|---|
+| `ARG` | The value, in the history when a `RUN` step uses it, and possibly in build provenance |
+| `ENV` | The value, in the image config and in every container started from it |
+| `COPY`, then `rm` in a later step | The whole file, in the earlier layer |
+| `ARG` in an earlier stage only | Nothing in the final image, but the value can stay in the build cache and provenance |
+| Secret mount | Nothing, unless your command prints it or writes it to a file |
+
+That last exception matters. `npm config set` or `git clone https://user:token@...` can write the token to disk on their own, and then it's in the layer again.
 
 ## Why interviewers ask this
 
-This question separates people who've only run `docker build` from people who've actually had to secure a CI pipeline. It tests whether you understand how image layers and history actually work, not just that "secrets are bad." It also checks whether you know BuildKit features exist and when to reach for them instead of hacky workarounds.
+It checks whether you know what a layer is. If you do, you can work out on the spot why deleting the file doesn't help.
 
 ## Follow-ups to expect
 
-- **What about build args for secrets?** Build args show up in the image history and can land in build provenance, so they're not safe for anything sensitive, even if they feel convenient.
-- **What if you're stuck on a Docker version without BuildKit secret mounts?** You'd need to rely on external secret injection at runtime, or orchestrate the build so secrets are fetched and used outside the layer that gets committed, which is messier and why BuildKit's approach is preferred.
-- **How do you confirm no secret leaked into the final image?** Inspecting `docker history` and the actual layer contents for the final stage is the practical check, since multi-stage builds mean the build stage layers simply aren't part of the shipped image.
+**The build fails with an error about `--mount` or `--secret`. Why?** The builder isn't BuildKit. Docker Engine on Linux has used it by default since version 23.0, but a machine without the buildx component falls back to the old builder. Fix the builder. Don't go back to `ARG`.
+
+**A token already went out in an image. What now?** Revoke it first. Rebuilding or deleting the tag doesn't help anyone who already pulled it.
+
+**How does CI pass the secret?** From the CI system's secret store to `--secret id=...,env=VAR`, which reads an environment variable on the runner without writing a file.
+
+**What about secrets the app needs at runtime?** They don't belong in the build at all. See [Docker secrets vs environment variables](/questions/docker-secrets-vs-env-vars-stop-leaking-credentials).
 
 ## The common wrong answer
 
-The most common mistake is copying a secret file into the image and then adding a `RUN rm` step to delete it, assuming that makes it disappear. It doesn't: the secret still exists in the earlier layer, and anyone with access to the image can extract it. Using `ARG` or plain environment variables for secrets is the same trap wearing a different hat.
+"Copy it in, use it, then delete it in the next step." The delete only hides the file in the final view. The layer that added it still ships with the image.

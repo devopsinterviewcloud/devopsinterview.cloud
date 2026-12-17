@@ -1,34 +1,106 @@
 ---
-title: SBOM Explained - Software Bill of Materials in 30s
-description: What an SBOM is, why compliance teams require it before deployment, and how to answer this DevOps interview question.
+title: SBOM Example: Generate and Read a Container Inventory
+description: Generate an SBOM for a real container image with Syft, read what's in it, scan it with Grype, and see why 98 components doesn't mean 98 dependencies.
 date: 2026-10-22
-keywords: compliance, devops interview questions, sbom explained, software bill of materials, sbom compliance requirements, devops security interview
+updated: 2026-12-17
+keywords: sbom example, software bill of materials, sbom explained, syft sbom, cyclonedx example, software supply chain security, devsecops interview questions
 category: compliance
 youtube: dxJL91-yJBg
 ---
 
-A security audit flags your app because nobody can say what's actually running inside it. That's the scenario behind this question, and it comes up constantly because SBOMs have moved from "nice to have" to a hard gate in a lot of regulated release pipelines.
+A software bill of materials (SBOM) is a machine-readable list of what's inside a piece of software: each component, its version and usually its license. It's easier to understand by making one, so here is a real one for a small container image.
 
 ## The answer interviewers want
 
-An SBOM, or Software Bill of Materials, is your application's ingredient list. It documents every library, every dependency, and the exact version number of each one, down into the transitive dependencies you didn't even know you pulled in.
+An SBOM answers "what exactly did we ship?" You generate it in CI from the finished image, store it next to that image, and query it when a new vulnerability comes out. SPDX and CycloneDX are the two common formats.
 
-You don't build this by hand. Tools like `syft` scan your container images and generate the SBOM automatically, typically output as JSON or XML, in formats like CycloneDX or SPDX. That scan becomes part of your build or CI pipeline, so the SBOM stays current with every release instead of going stale the moment someone bumps a dependency.
+Having one doesn't make anything safer. It saves you the hours of working out which of your 200 images contain the bad version of a library.
 
-The important shift to call out: where an SBOM is required, by a government contract, the EU Cyber Resilience Act or your own policy, it's not a document you generate after the fact for an audit. It's a gate in the pipeline, and if it's missing or incomplete, the deployment doesn't ship.
+## Make one
+
+```bash
+syft alpine:3.22 -o cyclonedx-json=sbom.json
+jq '[.components[].type] | group_by(.) | map({(.[0]): length}) | add' sbom.json
+```
+
+We ran this on 17 December 2026 with Syft 1.58.0:
+
+```json
+{
+  "file": 81,
+  "library": 16,
+  "operating-system": 1
+}
+```
+
+That's the first lesson. The SBOM has 98 components, but only 16 are packages. The rest are individual files and the operating system entry. Quoting the raw count in a report would be wrong by a factor of six.
+
+Here's one component, shortened:
+
+```json
+{
+  "type": "library",
+  "name": "busybox",
+  "version": "1.37.0-r20",
+  "licenses": [{ "license": { "id": "GPL-2.0-only" } }],
+  "purl": "pkg:apk/alpine/busybox@1.37.0-r20?arch=x86_64&distro=alpine-3.22.8"
+}
+```
+
+The `purl` (package URL) is the part other tools rely on. It says which ecosystem the package came from, so a scanner knows that this is Alpine's build of busybox, with Alpine's patches, and not the upstream one.
+
+## Use it
+
+Scan the SBOM without pulling the image again:
+
+```bash
+grype sbom:sbom.json
+```
+
+| Package | Installed | Finding | Severity | Fixed in |
+|---|---|---|---|---|
+| busybox | 1.37.0-r20 | CVE-2026-140044 | High | 1.37.0-r21 |
+| libcrypto3, libssl3 | 3.5.9-r0 | CVE-2026-124709 | High | 3.5.9-r2 |
+| libcrypto3, libssl3 | 3.5.9-r0 | CVE-2026-84785 | Medium | 3.5.10-r0 |
+
+These are some of the results from that day. Run it again and the list will be different even though the image hasn't changed, because new vulnerabilities get published against old packages. That's why you keep the SBOM and scan it on a schedule instead of once at build time.
+
+When the next big one lands, the question becomes a query:
+
+```bash
+jq -r '.components[] | select(.name == "libssl3") | "\(.name) \(.version)"' sbom.json
+```
+
+## Where it goes in the pipeline
+
+1. Build the image and push it.
+2. Generate the SBOM from the image digest, not the source repository, so it includes the base image.
+3. Attach it to the image as a signed attestation, for example with `cosign attest --type cyclonedx`.
+4. Scan it, and fail the build on the findings your policy says block a release.
+5. Keep it for as long as that version is in use anywhere, and scan it again on a schedule.
+
+## What an SBOM misses
+
+- **Code copied into your source tree.** A vendored C library has no package metadata, so most tools won't list it.
+- **Whether you're affected.** A vulnerable function you never call is still listed. VEX documents exist to record that decision.
+- **What happened during the build.** A compromised build server can produce a perfectly accurate SBOM. Provenance and signing cover that part, see [signed container images](/questions/signed-container-images-verify-before-deploy).
+
+## Do you have to have one?
+
+It depends on who you sell to. US federal buyers can ask for one, and large customers increasingly do. The EU Cyber Resilience Act will require manufacturers of products with digital elements to draw one up covering at least their top-level dependencies, with its main obligations applying from December 2027. Check with whoever owns compliance before you tell anyone it's mandatory.
 
 ## Why interviewers ask this
 
-This question checks whether you understand supply chain security as a pipeline concern, not a paperwork exercise done after an incident. Interviewers want to know you can name a real tool, explain where the SBOM gets generated in the lifecycle, and connect it to an actual compliance requirement rather than giving a dictionary definition.
+They want to know if you've used one. Someone who has will talk about finding an affected image quickly, or about the noise in the output. Someone who hasn't will give the definition and stop.
 
 ## Follow-ups to expect
 
-**Where in the pipeline does SBOM generation happen?** It runs as part of the container build or CI stage, scanning the final image so the SBOM reflects what's actually shipped, not just what's declared in a manifest file.
+**SPDX or CycloneDX?** Either works, and most tools read both. Use whichever your customer or scanner asks for.
 
-**What do you do with the SBOM once it's generated?** It gets stored and checked by compliance tooling as a gate before production deployment is allowed, and it's also what you hand auditors or customers when they ask what's inside your software.
+**Who looks at it?** Mostly machines. People look when there's an incident or an audit.
 
-**What format should the SBOM be in?** Syft can output JSON or XML, and the specific format usually depends on what your compliance tooling or customer requirements expect.
+**Why do attackers go after dependencies in the first place?** One compromised package reaches everyone who installs it, and it arrives through a channel they already trust. [Dependency confusion](/questions/dependency-confusion-attack-how-it-works-and-prevention) is one example.
 
 ## The common wrong answer
 
-Most candidates describe an SBOM as a one-time compliance document, something you generate manually when an auditor asks for it. That misses the point entirely. The real signal interviewers want is that SBOM generation is automated, continuous, and enforced as a deployment gate, not a checkbox exercise bolted on after the fact. Saying "we'd write a spreadsheet of our dependencies" is an instant red flag.
+"It's a document for the auditors." If it's only produced when somebody asks, it describes whatever was running that day, and it won't help the morning a new vulnerability is announced.

@@ -1,38 +1,109 @@
 ---
-title: RED vs USE Method - Which Metrics to Track
-description: RED vs USE monitoring frameworks explained: when to use each, how they complement each other, and how interviewers test this.
+title: RED Metrics vs USE: Calculations and Examples
+description: RED metrics explained with numbers: work out rate, error percentage and p95 from raw counts, get the PromQL for each, and see what USE catches that RED misses.
 date: 2026-10-22
-keywords: observability, devops interview questions, RED vs USE method, RED method metrics, USE method monitoring, observability interview questions
+updated: 2026-12-17
+keywords: red metrics, red vs use method, use method monitoring, rate errors duration, promql p95 latency, observability interview questions
 category: observability
 youtube: lGvSj2XNVe0
 ---
 
-A platform team asks you to set up dashboards for a new service, and you have to decide what to actually measure. This question shows up constantly because it's a quick way to check if a candidate understands the difference between monitoring a service and monitoring the infrastructure underneath it.
+RED metrics describe a service from its callers' side: Rate, Errors and Duration. USE describes a resource such as a CPU or disk: Utilization, Saturation and Errors. Use RED to see that users are affected and USE to find out what ran out. The quickest way to understand RED is to work it out once by hand.
 
 ## The answer interviewers want
 
-RED and USE are two complementary metrics frameworks, not competing ones.
+For every service, track requests per second, the share that fail, and how long they take. For every resource underneath it, track how busy it is, how much work is waiting for it, and how many errors it reports.
 
-**RED** is for services: Rate, Errors, Duration. That means requests per second, error rate, and latency. It tells you how your application is performing from the outside.
+Put RED on the service's main dashboard and page on it, because it reflects what users feel. Keep USE one click away for diagnosis. Alert on USE only where running out is predictable and serious, such as a disk filling up.
 
-**USE** is for resources: Utilization, Saturation, Errors. That means CPU, disk, and network saturation on the box (or container, or VM) underneath the service. It tells you how the infrastructure is holding up.
+## RED, worked out by hand
 
-In production you run both side by side. RED dashboards catch slow endpoints and rising error rates at the application layer. USE dashboards catch the noisy neighbor eating CPU before your service even notices anything is wrong.
+In one minute, a checkout service handled 1,200 requests. 18 returned a 5xx.
 
-Here's the part people miss: RED can look perfectly healthy while a disk is about to fill up. Your request rate, error rate, and latency can all be green, and you still get paged an hour later because `/var/log` hit 100% and the box falls over. USE catches that kind of failure before it surfaces as a RED metric.
+**Rate:** 1,200 / 60 = **20 requests per second**
 
-So when someone asks RED versus USE, the answer isn't either-or. It's both, paired together. Skip one and you're debugging blind.
+**Errors:** 18 / 1,200 = **1.5%**
+
+**Duration:** the service exports a histogram, where each bucket counts the requests that finished within that time:
+
+| Finished within | Requests so far |
+|---|---|
+| 100 ms | 900 |
+| 250 ms | 1,100 |
+| 500 ms | 1,170 |
+| 1 s | 1,194 |
+| Any time | 1,200 |
+
+For p95, find the 1,140th request (95% of 1,200). It lies between the 250 ms and 500 ms buckets: 1,100 had finished by 250 ms, so it's 40 requests into a bucket of 70. Assuming they're spread evenly:
+
+250 + 250 × (40 / 70) = **about 393 ms**
+
+For p99, the 1,188th request is 18 into the 24 between 500 ms and 1 s: 500 + 500 × (18 / 24) = **875 ms**.
+
+This is the same estimate Prometheus makes, so its accuracy depends on where you put the buckets. If your target is 300 ms, add a bucket edge at 300 ms.
+
+The average would have hidden all of this. Three quarters of the requests finish within 100 ms, so the mean looks fine while one in a hundred takes nearly a second.
+
+## The same thing in PromQL
+
+```promql
+# Rate
+sum(rate(http_requests_total{job="checkout"}[5m]))
+
+# Errors, as a share of all requests
+sum(rate(http_requests_total{job="checkout", code=~"5.."}[5m]))
+  / sum(rate(http_requests_total{job="checkout"}[5m]))
+
+# Duration, p95
+histogram_quantile(0.95,
+  sum by (le) (rate(http_request_duration_seconds_bucket{job="checkout"}[5m])))
+```
+
+Your metric and label names may differ. Keep `le` in the `sum by`, or the quantile has no buckets to work with.
+
+## USE for the machine underneath
+
+| | CPU | Disk |
+|---|---|---|
+| Utilization | Share of time not idle | Space used, and share of time busy |
+| Saturation | Tasks waiting for a CPU | Requests waiting in the queue |
+| Errors | Rare, hardware events | Read and write errors |
+
+With node_exporter:
+
+```promql
+# CPU utilization per node
+1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m]))
+
+# CPU saturation: share of time some task was waiting for a CPU
+rate(node_pressure_cpu_waiting_seconds_total[5m])
+
+# Disk space used
+1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}
+```
+
+## Two failures, and who sees them first
+
+**A disk filling with logs.** Requests succeed, latency is normal, and RED is green across the board. USE shows the root filesystem at 70%, then 85%, then 95%. When it hits 100%, RED turns red all at once.
+
+**A slow dependency.** CPU, memory and disk all look calm, because the service is doing nothing except waiting. USE is green. RED shows p95 going from 400 ms to 4 seconds. Only the users' side of the picture has changed.
+
+That's why the choice between them isn't a real one.
 
 ## Why interviewers ask this
 
-This question separates people who've memorized acronyms from people who've actually built dashboards and gotten paged. Interviewers want to know if you understand that application-level health and infrastructure-level health are different signals that can diverge, and whether you know which framework answers which question.
+The definitions are quick to learn, so the follow-up is usually "how would you calculate that?" or "give me a case where one is green and the other isn't". Having both examples ready covers it.
 
 ## Follow-ups to expect
 
-- **Which one would you alert on first?** Usually RED for user-facing impact, since that's what customers feel directly, but USE metrics often give you earlier warning before RED degrades.
-- **Give an example where RED looks fine but USE doesn't.** A disk slowly filling up from log growth: requests still succeed and latency is normal, but capacity utilization is climbing toward failure.
-- **How would you structure dashboards for a new service?** Put RED metrics on the top-level service dashboard for on-call triage, and USE metrics on a lower-level infra dashboard so you can correlate the two when something looks off.
+**How do these relate to the four golden signals?** Google's SRE book lists latency, traffic, errors and saturation. That's RED plus the S from USE.
+
+**Should failed requests count in the latency figures?** Track them separately. A service that fails instantly looks very fast if you mix the two.
+
+**What about queues and batch jobs?** RED fits request-driven services. For a queue, watch its depth and the age of the oldest message. For a batch job, watch when it last succeeded and how long it took.
+
+**Which would you page on?** RED, ideally through an SLO, as in [SLO-based alerting](/questions/slo-based-alerting-stop-alert-fatigue-for-good). High CPU with happy users can wait until the morning.
 
 ## The common wrong answer
 
-Most candidates either confuse the two frameworks outright, mixing up which letters apply to services versus resources, or they pick one as "the right one" to use everywhere. Treating RED and USE as an either-or choice signals you haven't actually run both in production and seen a case where only one of them caught the problem.
+Mixing up the letters, or picking one as the standard for everything. "Utilization" of an HTTP endpoint doesn't mean much, and neither does the "duration" of a disk.

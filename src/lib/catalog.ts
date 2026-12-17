@@ -111,6 +111,11 @@ export const articleProducts: Record<string, string> = {
   'mlops-interview-questions': 'container-orchestration-journey',
   'terraform-state-interview-questions': 'infrastructure-automation-mastery',
   'ai-infrastructure-engineer-interview-questions': BUNDLE_SLUG,
+  'llm-inference-optimization': BUNDLE_SLUG,
+  'argo-cd-interview-questions': 'modern-cicd-gitops',
+  'sre-interview-questions': 'senior-devops-handbook',
+  'aws-iam-interview-questions': 'cloud-interview-mastery',
+  'helm-interview-questions': 'container-orchestration-journey',
 }
 
 export function productForArticle(articleSlug: string): CatalogEbook | undefined {

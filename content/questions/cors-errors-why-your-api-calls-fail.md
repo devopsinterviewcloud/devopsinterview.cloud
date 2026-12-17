@@ -1,34 +1,93 @@
 ---
-title: CORS Errors - Why Your API Calls Fail
-description: CORS errors explained for DevOps interviews: why browsers block cross-origin API calls, how to fix headers, and how to debug preflight requests.
+title: CORS Errors: Preflight, Headers and How to Fix Them
+description: What triggers a CORS preflight, which response header fixes which error, why a wildcard fails with cookies, and a safe server configuration to start from.
 date: 2026-10-22
-keywords: networking, devops interview questions, cors errors explained, cors api calls failing, cors interview questions, api cors error fix
+updated: 2026-12-17
+keywords: cors error, cors preflight, access-control-allow-origin, cors credentials wildcard, fix cors error, cors interview questions
 category: networking
 youtube: BvklDZxFqF4
 ---
 
-An API that works fine in Postman but fails in the browser is one of the most common "it worked on my machine" moments in web development. Interviewers bring up CORS because it sits at the intersection of browser security and backend configuration, and a lot of engineers can recite the acronym without actually knowing how to fix it.
+A CORS error means a page on one origin tried to read a response from another, and that server didn't say it was allowed. The browser enforces this, and the fix is almost always in the server's response headers.
 
 ## The answer interviewers want
 
-CORS (Cross-Origin Resource Sharing) exists to prevent malicious sites from stealing data through requests made on a user's behalf. The browser enforces this, not the server and not Postman, which is why the request succeeds outside the browser but gets blocked inside it. Unless the server explicitly allows it, the browser won't let your JavaScript read a cross-origin response.
+An origin is the scheme, host and port together, so `https://app.example.com` and `https://api.example.com` are different origins. By default, browser JavaScript can't read a response from another origin. CORS is how a server relaxes that for the sites it trusts.
 
-The fix lives on the backend: you add response headers that tell the browser which origins, methods, and headers are permitted. The key ones are `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods`, and `Access-Control-Allow-Headers`. Without a matching `Access-Control-Allow-Origin`, the browser refuses to hand the response back to your JavaScript code even if the server processed the request fine; the other two only matter on the preflight.
+For simple requests, the browser sends the request and checks the response for `Access-Control-Allow-Origin`. For others, it asks permission first with an `OPTIONS` request, called a preflight, and sends the real one only if the answer allows it.
 
-For anything beyond a simple request (a GET, HEAD or form-style POST with only basic headers), the browser sends a preflight request first. This is an `OPTIONS` call the browser fires automatically before the real request, asking the server "are you going to allow this?" If the server doesn't respond to that `OPTIONS` call with the right headers, the actual request never goes out.
+## What triggers a preflight
 
-To debug it, open browser dev tools and check the Network tab. Look for the `OPTIONS` request, check its response headers, and compare them against what the browser is asking for. That's usually enough to spot whether the `Allow-Origin`, `Allow-Methods`, or `Allow-Headers` values are missing or don't match what the frontend is sending.
+| Request | Preflight? |
+|---|---|
+| `GET` with no custom headers | No |
+| `POST` from a plain HTML form | No |
+| `POST` with `Content-Type: application/json` | Yes |
+| Anything with an `Authorization` header | Yes |
+| `PUT`, `PATCH` or `DELETE` | Yes |
+
+So most real API calls have one.
+
+## Which header fixes which error
+
+| The console says | What the server should send |
+|---|---|
+| No `Access-Control-Allow-Origin` header is present | `Access-Control-Allow-Origin` with the calling origin, on errors as well as successes |
+| Method is not allowed by `Access-Control-Allow-Methods` | That method, in the preflight response |
+| Request header field is not allowed | That header, in `Access-Control-Allow-Headers` |
+| The value must not be the wildcard `*` when credentials mode is `include` | The exact origin, plus `Access-Control-Allow-Credentials: true` |
+| Response to preflight doesn't have HTTP ok status | A 2xx for `OPTIONS`, before any authentication |
+
+Wildcards have a catch. When a request includes cookies, `*` isn't accepted for the origin, and it isn't treated as a wildcard for methods or headers either. You have to list them.
+
+## A safe configuration
+
+Check the caller against a list, and send back that one origin:
+
+```js
+const allowed = new Set(['https://app.example.com', 'https://admin.example.com'])
+
+app.use((req, res, next) => {
+  res.vary('Origin')
+  const origin = req.get('Origin')
+  if (allowed.has(origin)) {
+    res.set('Access-Control-Allow-Origin', origin)
+    res.set('Access-Control-Allow-Credentials', 'true')
+  }
+  if (req.method === 'OPTIONS' && req.get('Access-Control-Request-Method')) {
+    res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE')
+    res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+    res.set('Access-Control-Max-Age', '600')
+    return res.sendStatus(204)
+  }
+  next()
+})
+```
+
+Three details matter here:
+
+- **`Vary: Origin`** stops a cache from serving one site's answer to another.
+- **Exact matches.** Echoing back whatever origin was sent, with credentials allowed, lets any website read your users' data. Checking with `endsWith('example.com')` is nearly as bad, because `evilexample.com` passes.
+- **It runs before authentication,** because a preflight carries no credentials.
+
+Set this in one place. If the application and the proxy both add the header, the browser sees two values and rejects the response.
+
+If you're not sure that CORS is the problem at all, start with [debugging a call that works in Postman but not the browser](/questions/why-your-api-works-in-postman-but-breaks-in-the-browser).
 
 ## Why interviewers ask this
 
-This question checks whether you understand that CORS is a browser-enforced security boundary, not a server bug. Interviewers want to see if you can separate "the server is broken" from "the server isn't telling the browser what it's allowed to do," and whether you have an actual debugging workflow instead of just pasting a wildcard header and hoping.
+Lots of people have made a CORS error go away. They want to know if you understood what you allowed when you did.
 
 ## Follow-ups to expect
 
-- **What's the difference between a simple request and one that triggers a preflight?** Simple requests (basic GET/POST with standard headers) skip preflight; anything with custom headers, non-standard methods, or certain content types triggers the browser to send an `OPTIONS` check first.
-- **Why does it work in Postman but not the browser?** Postman isn't a browser and doesn't enforce the same-origin policy, so it ignores CORS headers entirely and just sends the request.
-- **How would you debug a failing preflight in production?** Open the Network tab, find the `OPTIONS` call, and check whether the response headers actually match the origin, method, and headers the real request is trying to use.
+**Does CORS protect my API?** No. It protects your users' data from other websites running in their browsers. Anyone can call your API with `curl`, so you still need authentication.
+
+**Does it stop cross-site request forgery?** Not by itself. A simple request is still sent, even if the response can't be read. Use `SameSite` cookies and CSRF tokens.
+
+**When is `*` fine?** For public data that needs no login, such as a font or an open dataset.
+
+**What does `Access-Control-Max-Age` do?** It lets the browser reuse a preflight answer, so it doesn't ask before every call. Browsers cap how long they'll keep it.
 
 ## The common wrong answer
 
-Candidates often say "just add `Access-Control-Allow-Origin: *` and it'll work," treating CORS as an annoying error to silence rather than a security control to configure correctly. That answer misses the preflight mechanism entirely and signals that the candidate has copy-pasted a fix before without understanding why it was needed.
+"Add `Access-Control-Allow-Origin: *`." It works for public, cookie-free endpoints, and it fails the moment credentials are involved. The next search result then suggests echoing the origin back, which works for everyone, including sites you've never heard of.

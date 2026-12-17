@@ -1,7 +1,8 @@
 ---
-title: The 60-Day DevOps Interview Preparation Roadmap (2026 Edition)
+title: DevOps Interview Preparation: A 60-Day Roadmap
 description: A week-by-week plan to prepare for DevOps and SRE interviews in 60 days: what to study, what to build, what to skip, and how to convert preparation into offers.
 date: 2026-07-16
+updated: 2026-12-17
 keywords: devops interview preparation, devops roadmap 2026, sre interview prep, devops interview study plan, how to prepare for devops interview
 ---
 
@@ -21,7 +22,7 @@ Interviews for every DevOps level start with a fundamentals filter, and it kills
 
 **Study:** processes and signals, file descriptors and permissions, systemd units, memory (what the OOM killer does and why), DNS resolution end to end, TCP handshakes and TIME_WAIT, TLS at a working level, HTTP semantics including load-balancer health checks.
 
-**Build:** debug on purpose. Fill a disk and find it with `df` and `du`. Kill a process with each signal and explain the difference. Trace a slow DNS lookup with `dig`. Watch a TLS handshake in `curl -v`.
+**Build:** debug on purpose. Fill a disk and find it with `df` and `du`. Kill a process with each signal and explain the difference. Trace a slow DNS lookup with `dig`. Watch a TLS handshake in `curl -v`. Then try the diagnosis exercise on our [Linux troubleshooting page](/questions/topic/linux).
 
 **The bar:** you can narrate "what happens when I type a URL and press enter" for five unbroken minutes, from DNS to rendered response, and answer interruptions at any layer.
 
@@ -41,7 +42,7 @@ For most DevOps loops in 2026, Kubernetes is the longest technical conversation.
 
 **Study, in this order:** pods and the pod lifecycle, Deployments and rolling updates, Services and Ingress, ConfigMaps and Secrets, requests/limits and what happens when each is breached, probes and their misuse, StatefulSets, scheduling (taints, affinity, PodDisruptionBudgets), and the debugging workflows for Pending, CrashLoopBackOff, and NotReady nodes.
 
-**Build:** run kind on your laptop. Deploy the app from weeks 3-4 onto it. Then run the breakage drills: bad image tag, memory limit too low, readiness probe pointing at the wrong port, a node drain that a PDB blocks. Each drill is a war story you now own.
+**Build:** if containers themselves still feel shaky, start with the [Docker exercise](/questions/topic/docker). Then run kind on your laptop. Deploy the app from weeks 3-4 onto it. Then run the breakage drills: bad image tag, memory limit too low, readiness probe pointing at the wrong port, a node drain that a PDB blocks. Each drill is a war story you now own.
 
 **The bar:** handed `kubectl describe` output for a broken pod, you can identify the problem class in under a minute, and you can explain what the control plane does during a rolling update without notes. Our post on [Kubernetes interview questions](/blog/kubernetes-interview-questions-2026) is a good self-test at the end of week 6.
 
@@ -65,7 +66,7 @@ If you are interviewing at senior or SRE level, these two weeks are what separat
 
 **Study:** SLIs, SLOs and error budgets with real numbers, the three telemetry types and when each answers a question (metrics for "is it broken", traces for "where", logs for "why"), alerting philosophy (page on symptoms, not causes), incident response roles, and the security topics loops now include: least privilege, supply chain basics, and secrets management.
 
-**Build:** put Prometheus and Grafana on your cluster, define one SLO for your app, and make one alert fire for the right reason. Run one game-day against yourself.
+**Build:** put Prometheus and Grafana on your cluster, define one SLO for your app, and make one alert fire for the right reason. Run one game-day against yourself, or use our free [token cost incident lab](/labs/token-cost/) as a first one.
 
 **The bar:** you can design an alerting strategy that would not page anyone at 3 a.m. for a cause that self-heals, and defend it. This is precisely the ground [SRE & Production Operations](/ebooks/senior-devops-handbook) covers, question by question.
 
@@ -73,7 +74,7 @@ If you are interviewing at senior or SRE level, these two weeks are what separat
 
 **Mock out loud.** Answering in your head feels fluent; answering out loud exposes every gap. Record yourself on the twenty most likely questions, or drill with a friend who interrupts with follow-ups.
 
-**Prepare eight stories.** Incidents, migrations, conflicts, failures. Structure each as situation, action, result, and what changed afterwards. Senior loops are half stories.
+**Prepare eight stories.** Incidents, migrations, conflicts, failures. Structure each as situation, action, result, and what changed afterwards. Our notes on [answering scenario-based questions](/questions/how-to-answer-scenario-based-interview-questions) show the shape. Senior loops are half stories.
 
 **Do reconnaissance per company.** Read their engineering blog and job description; a loop at a Kubernetes-heavy shop and one at a serverless shop deserve different final-week emphasis.
 

@@ -33,9 +33,10 @@ export default function BlogIndexPage() {
           </div>
           <aside className="border-2 border-ink bg-sheet p-4 text-[15px] leading-normal sm:p-5 lg:col-span-4 lg:col-start-9">
             Want to practice investigation instead of reading another answer? Try the free{" "}
-            <Link href="/labs/token-cost/" className="font-semibold underline underline-offset-4 hover:decoration-2">
+            {/* A plain link: the lab is a static app, so there is no route to prefetch. */}
+            <a href="/labs/token-cost/" className="font-semibold underline underline-offset-4 hover:decoration-2">
               token-cost incident troubleshooting lab
-            </Link>.
+            </a>.
           </aside>
         </header>
 

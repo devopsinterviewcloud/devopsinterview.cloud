@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getAllQuestions, getQuestion, relatedQuestions, categoryLabel, productForCategory } from '@/lib/questions'
+import { postsForQuestion } from '@/lib/blog'
+import { getTopic, topicHref } from '@/lib/topics'
 import { siteConfig, truncateMetadataText } from '@/config/site'
 import TrackedLink from '@/components/TrackedLink'
 import { bundle, getContents, sampleHrefFor, totalQuestions } from '@/lib/catalog'
@@ -64,6 +66,8 @@ export default async function QuestionPage({
   const product = productForCategory(question.category) ?? bundle
   const contents = getContents(product.slug)
   const related = relatedQuestions(question)
+  const articles = postsForQuestion({ ...question, productSlug: product.slug })
+  const hasTopic = getTopic(question.category) !== undefined
   const style = bookStyle(product.id)
 
   const url = `${SITE_URL}/questions/${question.slug}`
@@ -88,7 +92,10 @@ export default async function QuestionPage({
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_URL },
       { '@type': 'ListItem', position: 2, name: 'Interview Questions', item: `${SITE_URL}/questions` },
-      { '@type': 'ListItem', position: 3, name: question.title, item: url },
+      ...(hasTopic
+        ? [{ '@type': 'ListItem', position: 3, name: categoryLabel(question.category), item: `${SITE_URL}${topicHref(question.category)}` }]
+        : []),
+      { '@type': 'ListItem', position: hasTopic ? 4 : 3, name: question.title, item: url },
     ],
   }
 
@@ -109,6 +116,12 @@ export default async function QuestionPage({
             <Link href="/" className="underline-offset-4 hover:underline">Home</Link>
             <span className="mx-2 text-subtle" aria-hidden="true">/</span>
             <Link href="/questions" className="underline-offset-4 hover:underline">Interview Questions</Link>
+            {hasTopic && (
+              <>
+                <span className="mx-2 text-subtle" aria-hidden="true">/</span>
+                <Link href={topicHref(question.category)} className="underline-offset-4 hover:underline">{categoryLabel(question.category)}</Link>
+              </>
+            )}
             <span className="mx-2 text-subtle" aria-hidden="true">/</span>
             <span className="text-subtle">{question.title.length > 40 ? question.title.slice(0, 40) + '…' : question.title}</span>
           </nav>
@@ -175,11 +188,24 @@ export default async function QuestionPage({
             )}
           </BookCallout>
 
-          <SampleSignupSection source="question-sample" className="mt-14" />
+          {articles.length > 0 && (
+            <section className="mt-14 border-t-2 border-ink pt-3.5">
+              <h2 className="display-3">Related guides</h2>
+              <ul className="mt-3 text-[16px] leading-snug">
+                {articles.map((p) => (
+                  <li key={p.slug} className="border-b border-hair py-2.5">
+                    <Link href={`/blog/${p.slug}`} className="underline-offset-4 hover:underline">
+                      {p.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {related.length > 0 && (
             <section className="mt-14 border-t-2 border-ink pt-3.5">
-              <h2 className="display-3">More {categoryLabel(question.category)} questions</h2>
+              <h2 className="display-3">Related questions</h2>
               <ul className="mt-3 text-[16px] leading-snug">
                 {related.map((r) => (
                   <li key={r.slug} className="border-b border-hair py-2.5">
@@ -191,6 +217,8 @@ export default async function QuestionPage({
               </ul>
             </section>
           )}
+
+          <SampleSignupSection source="question-sample" className="mt-14" />
         </div>
       </div>
     </main>

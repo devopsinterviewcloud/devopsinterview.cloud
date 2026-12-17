@@ -1,38 +1,66 @@
 ---
-title: PagerDuty vs Opsgenie - On-Call Tool Comparison
-description: How to answer PagerDuty vs Opsgenie interview questions: escalation policies, alert grouping, pricing, and what signals good incident thinking.
+title: PagerDuty vs Opsgenie: On-Call Migration Decisions
+description: Opsgenie shuts down on December 15, 2027. Compare where its users can go, what doesn't move over by itself, and how to switch without missing a page.
 date: 2026-10-22
-keywords: observability, devops interview questions, pagerduty vs opsgenie, on call tools comparison, devops on call management, pagerduty opsgenie comparison
+updated: 2026-12-17
+keywords: pagerduty vs opsgenie, opsgenie end of life, opsgenie migration, opsgenie alternatives, jira service management on-call, on-call tools interview
 category: observability
 youtube: 3cVqEOjT1jc
 ---
 
-Your team's drowning in alerts and nobody's sleeping. This question comes up constantly in DevOps and SRE interviews because it's not really about the tools, it's about how you think about incident management.
+This used to be a comparison. Now it's a migration. Atlassian stopped selling Opsgenie on June 4, 2025, and shuts it down on December 15, 2027 (the date on [Atlassian's migration page](https://www.atlassian.com/software/opsgenie/migration) when we checked on December 17, 2026, later than the April 2027 date first announced). After that, data that hasn't been moved is deleted. If you're choosing today, Opsgenie isn't an option.
 
 ## The answer interviewers want
 
-PagerDuty and Opsgenie solve the same problem but optimize for different things.
+Say that first, because it shows you keep up with the tools you'd be responsible for. Then move to the decision a team on Opsgenie has to make: follow Atlassian's path into Jira Service Management, or go to PagerDuty or another on-call product.
 
-PagerDuty excels at complex escalation policies and has better integrations. If you're running a large enterprise team with complex workflows, multiple services, layered on-call chains, lots of third-party tools to wire in, PagerDuty is the stronger fit.
+Then say what you'd improve on the way. Copying every old alert rule into a new tool gives you the same bad nights with a different logo.
 
-Opsgenie was the cheaper option with cleaner alert grouping, but Atlassian stopped selling it on June 4, 2025 and shuts it down on April 5, 2027. So the real question now is where Opsgenie users go: Atlassian's path is Jira Service Management, and PagerDuty is the usual alternative.
+## Which way to go
 
-Here's the part most people miss: alert grouping does more for burnout than fancy escalation rules do. Escalation policies are great at making sure *someone* eventually gets paged. Alert grouping is great at making sure your engineers aren't getting paged twenty times for the same underlying failure. Those are different problems, and burnout usually comes from the second one, not the first.
+| Your situation | Likely choice | Check first |
+|---|---|---|
+| You already run Jira Service Management | Stay with Atlassian | That your plan includes the on-call features you use |
+| Many services, several teams, layered escalation | PagerDuty | The price for everyone who needs a login, not only people on call |
+| You want alerting next to your dashboards | The on-call product from your monitoring vendor | That it can still page you when that vendor has an outage |
+| A small team with one rotation | Any of them | Phone and SMS support in your countries |
 
-So the answer isn't "PagerDuty is more mature" or "Opsgenie is cheaper." It's: choose the tool that helps your team sleep, not just the one that routes alerts the fastest.
+Compare prices on the vendors' own pages on the day you decide. They change too often to quote from memory.
+
+## What doesn't move over by itself
+
+Atlassian provides a tool to move Opsgenie data into its own products. Going anywhere else means exporting through the API and rebuilding. Either way, go through this list by hand:
+
+- **Integrations.** Every monitor that sends alerts needs a new endpoint and key. List them from the Opsgenie side, because the forgotten ones are the ones that matter.
+- **Schedules,** including overrides already entered for holidays.
+- **Escalation policies,** and what happens when nobody answers.
+- **Contact methods.** Each person has to verify their phone and set up the app again.
+- **Heartbeats,** the alerts that fire when something *stops* reporting. They're easy to miss, because nothing looks broken without them.
+- **History,** if you use it for audits or on-call reporting. Export it before the shutdown.
+
+## Switching without missing a page
+
+1. Export what you have, and delete rules nobody has acted on in the last 90 days.
+2. Build one team's setup in the new tool.
+3. Send alerts to both tools for one full rotation, with the old one still doing the paging. Compare the two lists each day.
+4. Swap which one pages, and keep the old one receiving for another week.
+5. Test the whole chain on purpose: trigger a real alert, don't acknowledge it, and confirm that it reaches the second person.
+6. Turn off the old integrations one by one and watch for alerts that stop arriving.
+
+Then move the next team. Holiday weeks are a bad time to start.
 
 ## Why interviewers ask this
 
-They're not grading your tool preference. They're checking whether you connect tooling choices to actual team outcomes, like on-call fatigue and sustainable incident response, instead of reciting feature lists. A candidate who jumps straight to "PagerDuty has more integrations" without mentioning burnout or noise reduction is telling the interviewer they haven't actually lived through a bad on-call rotation.
+The tool matters less than how you'd look after the people carrying the phone. Grouping 20 alerts from one outage into a single page does more for them than any escalation feature, and every serious product can do it.
 
 ## Follow-ups to expect
 
-**"How would you reduce alert noise before even picking a tool?"** Fix the underlying signal quality first: tune alert thresholds, deduplicate at the source, and make sure every page maps to an actionable runbook. Tooling-level grouping helps, but it's a mitigation, not a fix for noisy monitoring.
+**How do you cut noise before you migrate?** Look at last month's pages and ask of each: did someone have to do something right away? If not, it becomes a ticket or goes away. See [alert fatigue](/questions/alert-fatigue-4-ways-to-kill-noisy-alerts).
 
-**"What would you do if your team is still on Opsgenie?"** Plan the move well before April 2027: choose between Atlassian's migration into Jira Service Management and a switch to PagerDuty or another tool, and use the move to clean up noisy alerts instead of copying them over.
+**How would you measure if on-call got better?** Pages per shift, pages outside working hours, and the share that needed action. Compare the months before and after.
 
-**"How do you measure whether a tool is actually helping?"** Track on-call burden directly: pages per shift, after-hours interruptions, and how often alerts turn out to be actionable versus noise.
+**What if the paging tool itself is down?** Have a second route for your most important alert, such as a separate uptime check that calls a phone directly.
 
 ## The common wrong answer
 
-Most candidates answer this as a feature comparison: PagerDuty has X integrations, Opsgenie costs Y less, pick whichever fits the budget. That's a procurement answer, not an incident management answer. It skips the actual signal interviewers want, which is whether you understand that the real cost of a bad on-call tool is burned-out engineers, not a line item on an invoice.
+"PagerDuty for enterprises, Opsgenie if you're on a budget." It was a fair answer a few years ago. Now it recommends a product that can't be bought.
