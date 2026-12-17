@@ -80,4 +80,4 @@ They want the mechanism, not "Karpenter is newer and faster". Being able to say 
 
 ## The common wrong answer
 
-"Karpenter is the newer, faster Cluster Autoscaler." It skips the real difference, choosing from fixed groups versus choosing an instance at launch, and it misses the cost of that flexibility: if the NodePool allows a bigger instance, an inflated request simply buys one.
+"Karpenter is the newer, faster Cluster Autoscaler." It skips the real difference, choosing from fixed groups versus choosing an instance at launch, and it misses the cost of that flexibility: where the NodePool allows it, an inflated request can simply buy a bigger instance.

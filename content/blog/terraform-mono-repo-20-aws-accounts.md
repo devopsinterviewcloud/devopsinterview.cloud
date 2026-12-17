@@ -136,12 +136,12 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           # --no-renames lists both paths when a file moves between accounts
-          CHANGED=$(git -c core.quotePath=false diff --no-renames --name-only "origin/${BASE_REF}...HEAD")
-          if grep -q '^modules/' <<<"$CHANGED"; then
+          CHANGED=$(git diff --no-renames --name-only "origin/${BASE_REF}...HEAD")
+          if grep -qE '^"?modules/' <<<"$CHANGED"; then   # git quotes unusual file names
             # a shared module changed: every account that consumes it needs a plan
             ACCOUNTS=$(ls -d accounts/*/ | cut -d/ -f2)
           else
-            ACCOUNTS=$({ grep -E '^accounts/[^/]+/' <<<"$CHANGED" || true; } | cut -d/ -f2 | sort -u)
+            ACCOUNTS=$({ grep -E '^"?accounts/[^/]+/' <<<"$CHANGED" || true; } | cut -d/ -f2 | sort -u)
           fi
           # only roots that still exist can be planned; removing an account is a
           # separate teardown workflow, not a directory deletion

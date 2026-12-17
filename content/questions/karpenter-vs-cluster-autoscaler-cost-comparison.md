@@ -59,7 +59,7 @@ They want to see if you can connect a scheduling mechanism to a dollar figure. S
 
 **What would you measure before switching?** Requested versus allocatable CPU and memory per node group over a couple of weeks. A large, steady gap is worth looking into: check that the same pods would really fit on cheaper nodes. Then check requested versus used, because [right-sizing the pods](/questions/kubernetes-cost-optimization-right-size-your-pods) may save more than changing the autoscaler.
 
-**What is a disruption budget here?** The NodePool setting that limits how many nodes Karpenter disrupts at once for reasons such as consolidation and drift. The default is 10% of the NodePool's nodes, rounded up. Node expiry and Spot interruptions don't wait for it. Evictions still respect PodDisruptionBudgets, but if the NodePool sets a `terminationGracePeriod`, Karpenter deletes pods that are still blocked when the time runs out.
+**What is a disruption budget here?** The NodePool setting that limits how many nodes Karpenter disrupts at once for reasons such as consolidation and drift. The default is 10% of the NodePool's nodes, rounded up. Node expiry and Spot interruptions don't wait for it. Evictions still respect PodDisruptionBudgets, but if the NodePool sets a `terminationGracePeriod`, Karpenter deletes pods that are still blocked as that deadline approaches.
 
 **Why does Cluster Autoscaler leave a half-empty node running?** It only considers a node for removal when both CPU and memory requests are below a threshold, 50% of what's allocatable by default, and its pods fit elsewhere. A node with 60% of its CPU requested stays.
 

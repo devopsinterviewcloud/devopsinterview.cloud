@@ -46,7 +46,7 @@ There's no magic number of services. The real test is whether the things a mesh 
 
 ## What a mesh costs
 
-It adds proxies to the request path, either a sidecar per pod or, in Istio's ambient mode, shared node proxies plus optional waypoints. That means more CPU and memory, a little latency on each hop, another control plane to upgrade, and one more place to look at 3am. If nobody can name the encryption, access or traffic rule you'd use it for, that's a bad trade. [Do you actually need Istio?](/questions/service-mesh-explained-do-you-actually-need-istio) goes further into that decision.
+It adds proxies to the request path, either a sidecar per pod or, in Istio's ambient mode, shared node proxies plus optional waypoints. That means more CPU and memory, a little latency on each hop, another control plane to upgrade, and one more place to look at 3am. If nobody can name the encryption, access, traffic or metrics need it would meet, that's a bad trade. [Do you actually need Istio?](/questions/service-mesh-explained-do-you-actually-need-istio) goes further into that decision.
 
 ## Why interviewers ask this
 

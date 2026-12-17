@@ -69,7 +69,7 @@ Now work from the outside in:
 
 ## What happens to the pods meanwhile
 
-The node gets a taint, `node.kubernetes.io/not-ready` for `False` or `node.kubernetes.io/unreachable` for `Unknown`. Most pods tolerate these for 300 seconds by default, so for five minutes the pods stay where they are, although their Services normally stop sending them new traffic sooner. After that they're marked for deletion, and a Deployment creates replacements, which run as soon as another node has room.
+The node gets a taint, `node.kubernetes.io/not-ready` for `False` or `node.kubernetes.io/unreachable` for `Unknown`. Most pods tolerate these for 300 seconds by default, so for five minutes the pods stay where they are, although their Services normally stop sending them new traffic sooner. After that they're marked for deletion, and a Deployment creates replacements, which stay Pending until a node can take them.
 
 Two exceptions matter:
 

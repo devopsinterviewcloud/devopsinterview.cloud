@@ -33,7 +33,7 @@ If you go to Jira Service Management Cloud, Atlassian's tool carries over most o
 
 Other vendors vary. Some have importers for teams and schedules, and with others you rebuild from an export. Whichever way you go, go through this list yourself:
 
-- **Integrations.** With another vendor, every monitor needs a new address to send to, and usually a new key. With Jira Service Management, Slack and Microsoft Teams have to be reconnected, and some older integrations need a newer version. List them from the Opsgenie side, because the forgotten ones are the ones that matter.
+- **Integrations.** With another vendor, every alert source has to be pointed at a new address, usually with a new key. With Jira Service Management, Slack and Microsoft Teams have to be reconnected, and some older integrations need a newer version. List them from the Opsgenie side, because the forgotten ones are the ones that matter.
 - **Schedules,** including overrides already entered for holidays.
 - **Escalation policies,** and what happens when nobody answers.
 - **Contact methods.** Send each person a test call, text and push. On the Atlassian route, push has to be set up again in the Jira mobile app.

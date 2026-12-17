@@ -66,7 +66,7 @@ if [ "$count" -gt 0 ]; then echo "$count drifted"; exit 2; fi
 echo "no drift"
 ```
 
-The script counts drifted resources because exit code 2 can also mean that only an output changed. It leaves out `no-op` entries, which are resources that a `moved` block renamed.
+The script counts drifted resources because exit code 2 can also mean that only an output changed. It leaves out `no-op` entries, which are resources that only changed address, for example through a `moved` block.
 
 Give it read-only cloud credentials, plus permission to write the state lock. `-lock-timeout=5m` makes it wait for a running apply, so it doesn't compare against a half-finished one. The plan files and their output can include sensitive values, so don't keep them as build artifacts, and send a link to the job and not the full text to a chat channel.
 
