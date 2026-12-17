@@ -21,12 +21,12 @@ For simple requests, the browser sends the request and checks the response for `
 | Request | Preflight? |
 |---|---|
 | `GET` with no custom headers | No |
-| `POST` from a plain HTML form | No |
+| `POST` with `fetch` and a plain-text or form-encoded body | No |
 | `POST` with `Content-Type: application/json` | Yes |
 | Anything with an `Authorization` header | Yes |
 | `PUT`, `PATCH` or `DELETE` | Yes |
 
-So most real API calls have one.
+So calls to a JSON API usually have one.
 
 ## Which header fixes which error
 
@@ -38,7 +38,7 @@ So most real API calls have one.
 | The value must not be the wildcard `*` when credentials mode is `include` | The exact origin, plus `Access-Control-Allow-Credentials: true` |
 | Response to preflight doesn't have HTTP ok status | A 2xx for `OPTIONS`, before any authentication |
 
-Wildcards have a catch. When a request includes cookies, `*` isn't accepted for the origin, and it isn't treated as a wildcard for methods or headers either. You have to list them.
+Wildcards have a catch. When a request is sent with credentials included, `*` isn't accepted for the origin, and it isn't treated as a wildcard for methods or headers either. You have to list them.
 
 ## A safe configuration
 
@@ -66,7 +66,7 @@ app.use((req, res, next) => {
 
 Three details matter here:
 
-- **`Vary: Origin`** stops a cache from serving one site's answer to another.
+- **`Vary: Origin`** tells caches that the answer depends on who asked, so one site's copy isn't reused for another.
 - **Exact matches.** Echoing back whatever origin was sent, with credentials allowed, lets any website read your users' data. Checking with `endsWith('example.com')` is nearly as bad, because `evilexample.com` passes.
 - **It runs before authentication,** because a preflight carries no credentials.
 
@@ -90,4 +90,4 @@ Lots of people have made a CORS error go away. They want to know if you understo
 
 ## The common wrong answer
 
-"Add `Access-Control-Allow-Origin: *`." It works for public, cookie-free endpoints, and it fails the moment credentials are involved. The next search result then suggests echoing the origin back, which works for everyone, including sites you've never heard of.
+"Add `Access-Control-Allow-Origin: *`." It works while requests are sent without credentials. Once the page uses `credentials: 'include'` it fails, even if there are no cookies to send. The next search result then suggests echoing the origin back, which works for everyone, including sites you've never heard of.

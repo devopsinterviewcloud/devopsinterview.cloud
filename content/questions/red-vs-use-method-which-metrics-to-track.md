@@ -14,7 +14,7 @@ RED metrics describe a service from its callers' side: Rate, Errors and Duration
 
 For every service, track requests per second, the share that fail, and how long they take. For every resource underneath it, track how busy it is, how much work is waiting for it, and how many errors it reports.
 
-Put RED on the service's main dashboard and page on it, because it reflects what users feel. Keep USE one click away for diagnosis. Alert on USE only where running out is predictable and serious, such as a disk filling up.
+Put RED on the service's main dashboard, and page when errors or latency threaten the SLO, because those are what users feel. Keep USE one click away for diagnosis. Alert on USE only where running out is predictable and serious, such as a disk filling up.
 
 ## RED, worked out by hand
 
@@ -42,7 +42,7 @@ For p99, the 1,188th request is 18 into the 24 between 500 ms and 1 s: 500 + 500
 
 This is the same estimate Prometheus makes, so its accuracy depends on where you put the buckets. If your target is 300 ms, add a bucket edge at 300 ms.
 
-The average would have hidden all of this. Three quarters of the requests finish within 100 ms, so the mean looks fine while one in a hundred takes nearly a second.
+An average would hide this. You can't read it off the buckets, but the histogram's `_sum` divided by its `_count` gives it. Even a healthy-looking mean of 120 ms would fit these numbers, while the estimated p99 is 875 ms and six requests took longer than a second.
 
 ## The same thing in PromQL
 
@@ -59,7 +59,7 @@ histogram_quantile(0.95,
   sum by (le) (rate(http_request_duration_seconds_bucket{job="checkout"}[5m])))
 ```
 
-Your metric and label names may differ. Keep `le` in the `sum by`, or the quantile has no buckets to work with.
+Your metric and label names may differ. If the service has never returned a 5xx, the errors query can come back empty instead of zero, so allow for that in an alert. Keep `le` in the `sum by`, or the quantile has no buckets to work with.
 
 ## USE for the machine underneath
 
@@ -78,13 +78,13 @@ With node_exporter:
 # CPU saturation: share of time some task was waiting for a CPU
 rate(node_pressure_cpu_waiting_seconds_total[5m])
 
-# Disk space used
+# Disk space used (counts the blocks reserved for root as used)
 1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}
 ```
 
 ## Two failures, and who sees them first
 
-**A disk filling with logs.** Requests succeed, latency is normal, and RED is green across the board. USE shows the root filesystem at 70%, then 85%, then 95%. When it hits 100%, RED turns red all at once.
+**A disk filling with logs.** Requests succeed, latency is normal, and RED is green across the board. USE shows the root filesystem at 70%, then 85%, then 95%. When it runs out, requests that need to write start failing, and RED turns red all at once.
 
 **A slow dependency.** CPU, memory and disk all look calm, because the service is doing nothing except waiting. USE is green. RED shows p95 going from 400 ms to 4 seconds. Only the users' side of the picture has changed.
 

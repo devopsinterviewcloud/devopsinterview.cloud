@@ -30,7 +30,7 @@ infra-repo/
 
 | Step | What runs | Which role | Who approves |
 |---|---|---|---|
-| Pull request opened | Plan, only for the accounts whose files changed | Plan role: reads infrastructure and state, changes neither | Reviewers read the plan |
+| Pull request opened | Plan, for the accounts whose files changed, or every account if a shared module changed | Plan role: reads infrastructure and state, writes only the lock file | Reviewers read the plan |
 | Merge to `main` | Apply, for the same accounts | Deploy role, one per account | Required reviewers for staging and production |
 | Every night | Refresh-only plan for every account | Plan role | Nobody, it only reports drift |
 
@@ -44,7 +44,7 @@ The rest of this post explains why each piece is there. The video walks the same
 
 Be precise about what workspaces share, because the imprecise version ("they share state") is common and wrong. Each CLI workspace does get its own state file. With the S3 backend the default workspace is stored at the configured `key`, and every other workspace is stored in the same bucket under the `env:/` prefix, followed by the workspace name and then the key. A corrupted `sandbox` state does not corrupt `prod`.
 
-What every workspace shares is everything around the state: the same backend configuration and bucket, the same provider blocks, the same variable declarations, and whatever credentials that shared configuration resolves to. You can vary values with `terraform.workspace` conditionals, but those conditionals live in the same root module, so a mistake in the shared parts reaches every environment. HashiCorp's own documentation says it plainly: workspaces within a working directory use the same backend, so they are not a suitable isolation mechanism when deployments need separate credentials and access controls. Add the fact that `terraform workspace select` is mutable state in the operator's shell, easy to forget in a second terminal during an incident, and you have the real problem.
+What every workspace shares is everything around the state: the same backend configuration and bucket, the same provider blocks, the same variable declarations, and whatever credentials that shared configuration resolves to. You can vary values with `terraform.workspace` conditionals, but those conditionals live in the same root module, so a mistake in the shared parts reaches every environment. HashiCorp's own documentation says it plainly: workspaces within a working directory use the same backend, so they are not a suitable isolation mechanism when deployments need separate credentials and access controls. Add the fact that `terraform workspace select` is remembered in the working directory's `.terraform` folder, so it also switches a second terminal open in the same checkout, and you have the real problem.
 
 The design therefore has to deliver three things:
 
@@ -132,13 +132,16 @@ jobs:
           fetch-depth: 0   # the default depth of 1 has no base branch to diff against
       - id: changed
         shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
-          if grep -q '^modules/' <<<"$CHANGED"; then
+          # --no-renames lists both paths when a file moves between accounts
+          CHANGED=$(git diff --no-renames --name-only "origin/${BASE_REF}...HEAD")
+          if grep -qE '^"?modules/' <<<"$CHANGED"; then   # git quotes unusual file names
             # a shared module changed: every account that consumes it needs a plan
             ACCOUNTS=$(ls -d accounts/*/ | cut -d/ -f2)
           else
-            ACCOUNTS=$({ grep -E '^accounts/[^/]+/' <<<"$CHANGED" || true; } | cut -d/ -f2 | sort -u)
+            ACCOUNTS=$({ grep -E '^"?accounts/[^/]+/' <<<"$CHANGED" || true; } | cut -d/ -f2 | sort -u)
           fi
           # only roots that still exist can be planned; removing an account is a
           # separate teardown workflow, not a directory deletion
@@ -205,7 +208,7 @@ Relative paths are simple and refactor-friendly, and they are the right default 
 
 ## The pushback: "why not just workspaces?"
 
-Our shorter page on [Terraform workspaces](/questions/terraform-workspaces-multi-environment-management) covers the basics. If this question lands after you have explained the layout, answer in terms of failure modes rather than taste. Workspaces share one backend configuration and one set of provider blocks; per-workspace conditionals can vary the values, but they are not a credential or access-control boundary, and a mistake in the shared parts reaches every environment. Workspace selection is mutable state in the operator's shell (or the `TF_WORKSPACE` variable), which is exactly the kind of thing that goes wrong under pressure. Directories remove that hidden step: the configuration in front of you names the account it targets, and `allowed_account_ids` plus IAM stop a wrong-account run from succeeding.
+Our shorter page on [Terraform workspaces](/questions/terraform-workspaces-multi-environment-management) covers the basics. If this question lands after you have explained the layout, answer in terms of failure modes rather than taste. Workspaces share one backend configuration and one set of provider blocks; per-workspace conditionals can vary the values, but they are not a credential or access-control boundary, and a mistake in the shared parts reaches every environment. The selected workspace is hidden state, kept in the `.terraform` folder or overridden by the `TF_WORKSPACE` variable, and that is easy to get wrong under pressure. Directories remove that hidden step: the configuration in front of you names the account it targets, and `allowed_account_ids` plus IAM stop a wrong-account run from succeeding.
 
 Then give workspaces their due. Short-lived, near-identical environments inside a single account, such as a per-branch preview stack torn down when the PR closes, are what workspaces are good at. Account-level isolation across twenty accounts with different credentials is not.
 

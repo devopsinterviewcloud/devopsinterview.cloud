@@ -12,6 +12,9 @@ if [[ ! -f "${LAB_SOURCE_DIR}/package.json" ]]; then
   exit 1
 fi
 
+LAB_INTRO="${SITE_ROOT}/ops/lab-intro.html"
+[[ -s "${LAB_INTRO}" ]] || { echo "${LAB_INTRO} is missing or empty." >&2; exit 1; }
+
 command -v npx >/dev/null || { echo "npx is required to build the lab." >&2; exit 1; }
 command -v rsync >/dev/null || { echo "rsync is required to publish the lab." >&2; exit 1; }
 
@@ -61,6 +64,7 @@ sed -i '/<title>/a\
 # Vite leaves the root empty, so without JavaScript the page is blank. React
 # replaces this intro when the lab loads.
 grep -q '<div id="root"></div>' "${LAB_INDEX}" || { echo "Lab root not found in ${LAB_INDEX}; the intro was not added." >&2; exit 1; }
-sed -i -e "/<div id=\"root\"><\/div>/{r ${SITE_ROOT}/ops/lab-intro.html" -e 'd}' "${LAB_INDEX}"
+sed -i -e "/<div id=\"root\"><\/div>/{r ${LAB_INTRO}" -e 'd}' "${LAB_INDEX}"
+grep -q 'What you get at the end' "${LAB_INDEX}" || { echo "The intro was not added to ${LAB_INDEX}." >&2; exit 1; }
 
 echo "Incident Lab synced to ${LAB_PUBLIC_DIR}"

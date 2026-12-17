@@ -95,7 +95,7 @@ export default function EbooksPage() {
                 <Link href={`/ebooks/${book.slug}`} className="font-semibold underline underline-offset-4 hover:decoration-2">
                   {splitTitle(book.title).name}
                 </Link>
-                <Link href={`/samples/${book.slug}`} className="underline underline-offset-4 hover:decoration-2">
+                <Link href={`/samples/${book.slug}`} aria-label={`Read a sample answer from ${splitTitle(book.title).name}`} className="underline underline-offset-4 hover:decoration-2">
                   Read a sample answer
                 </Link>
               </li>

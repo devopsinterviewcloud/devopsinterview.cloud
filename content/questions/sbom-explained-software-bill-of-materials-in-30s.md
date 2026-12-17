@@ -33,7 +33,7 @@ We ran this on 17 December 2026 with Syft 1.58.0:
 }
 ```
 
-That's the first lesson. The SBOM has 98 components, but only 16 are packages. The rest are individual files and the operating system entry. Quoting the raw count in a report would be wrong by a factor of six.
+That's the first lesson. The SBOM has 98 components, but only 16 are packages. The rest are individual files and the operating system entry. Reporting "98 packages" would be wrong by a factor of six.
 
 Here's one component, shortened:
 
@@ -73,17 +73,17 @@ jq -r '.components[] | select(.name == "libssl3") | "\(.name) \(.version)"' sbom
 
 ## Where it goes in the pipeline
 
-1. Build the image and push it.
+1. Build the image and push it under a candidate tag.
 2. Generate the SBOM from the image digest, not the source repository, so it includes the base image.
 3. Attach it to the image as a signed attestation, for example with `cosign attest --type cyclonedx`.
-4. Scan it, and fail the build on the findings your policy says block a release.
+4. Scan it, and release that same digest only if it passes your policy.
 5. Keep it for as long as that version is in use anywhere, and scan it again on a schedule.
 
 ## What an SBOM misses
 
 - **Code copied into your source tree.** A vendored C library has no package metadata, so most tools won't list it.
-- **Whether you're affected.** A vulnerable function you never call is still listed. VEX documents exist to record that decision.
-- **What happened during the build.** A compromised build server can produce a perfectly accurate SBOM. Provenance and signing cover that part, see [signed container images](/questions/signed-container-images-verify-before-deploy).
+- **Whether you're affected.** An SBOM lists the component. It doesn't say whether your code ever reaches the vulnerable part of it. VEX documents exist to record that decision.
+- **What happened during the build.** A compromised build server can produce a perfectly accurate SBOM of a tampered image. Provenance from a builder you trust, checked against a policy before you deploy, covers part of that. See [signed container images](/questions/signed-container-images-verify-before-deploy).
 
 ## Do you have to have one?
 

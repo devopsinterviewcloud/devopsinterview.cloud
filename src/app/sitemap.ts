@@ -5,8 +5,8 @@ import { getAllQuestions } from '@/lib/questions'
 import { getAllTopics, topicHref } from '@/lib/topics'
 import { siteConfig } from '@/config/site'
 
-// Last real content change of the pages that have no frontmatter date. Change one
-// only when the page's own text changes.
+// Last real change of the pages that have no frontmatter date. Change one only when
+// the page's text, links or structured data change.
 const CHANGED = {
   home: '2026-11-13',
   ebooks: '2026-12-17',
@@ -19,7 +19,11 @@ const CHANGED = {
   podcast: '2026-10-24',
   aiInfrastructure: '2026-12-17',
   questions: '2026-12-17',
+  // Every article and question page got new related links and breadcrumbs.
+  articleLayout: '2026-12-17',
 }
+
+const latest = (...dates: string[]) => new Date(Math.max(...dates.map((d) => Date.parse(d))))
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = siteConfig.url
@@ -129,7 +133,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     ...posts.map((post) => ({
       url: `${baseUrl}/blog/${post.slug}`,
-      lastModified: new Date(post.updated),
+      lastModified: latest(post.updated, CHANGED.articleLayout),
       changeFrequency: 'monthly' as const,
       priority: 0.7,
     })),
@@ -154,7 +158,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     })),
     ...questions.map((q) => ({
       url: `${baseUrl}/questions/${q.slug}`,
-      lastModified: new Date(q.updated),
+      lastModified: latest(q.updated, CHANGED.articleLayout),
       changeFrequency: 'monthly' as const,
       priority: 0.6,
     })),

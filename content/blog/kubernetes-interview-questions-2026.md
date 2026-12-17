@@ -24,7 +24,7 @@ The answer they want is a sequence, not a guess:
 kubectl describe pod <name>   # read Events first, always
 ```
 
-Pending almost always means the scheduler cannot place it: insufficient CPU or memory on any node, a nodeSelector or affinity rule nothing satisfies, a taint without a matching toleration, or an unbound PersistentVolumeClaim. If the events show `FailedScheduling`, read the reason, it names the constraint. Saying "I would check the events before anything else" signals experience by itself. [A full debugging walkthrough](/blog/kubernetes-production-debugging-walkthrough) follows several failures through this way.
+Pending usually means the scheduler cannot place it: insufficient CPU or memory on any node, a nodeSelector or affinity rule nothing satisfies, a taint without a matching toleration, or an unbound PersistentVolumeClaim. If the events show `FailedScheduling`, read the reason, it names the constraint. If the pod already has a node, it is waiting for something there, such as an image pull. Saying "I would check the events before anything else" signals experience by itself. [A full debugging walkthrough](/blog/kubernetes-production-debugging-walkthrough) follows several failures through this way.
 
 ### 3. What actually happens when you run kubectl apply?
 
@@ -42,7 +42,7 @@ Requests are what the scheduler reserves; limits are what the runtime enforces. 
 
 ### 6. How does a ClusterIP service actually route traffic?
 
-There is no proxy process sitting in the data path. kube-proxy programs iptables or IPVS rules on every node that rewrite the service's virtual IP to a randomly selected backend pod IP. The EndpointSlice controller keeps the backend list in sync with ready pods. If you can say "the ClusterIP never appears on the wire, it is rewritten before the packet leaves the node," you have answered at a senior level. [Kubernetes networking interview questions](/blog/kubernetes-networking-interview-questions) picks up from here.
+There is no proxy process sitting in the data path. On Linux, kube-proxy programs iptables, nftables or IPVS rules on every node that rewrite the service's virtual IP to one of the backend pod IPs, chosen at random by default in iptables mode. The EndpointSlice controller keeps the backend list in sync with ready pods. If you can say "the ClusterIP never appears on the wire, it is rewritten before the packet leaves the node," you have answered at a senior level. [Kubernetes networking interview questions](/blog/kubernetes-networking-interview-questions) picks up from here.
 
 ### 7. A service returns connection refused intermittently. Where do you look?
 
@@ -74,7 +74,7 @@ Because the pending pods have constraints that no *new* node satisfies either: a
 
 ### 13. A node goes NotReady. What happens to its pods, exactly and in what order?
 
-Nothing immediately. The node controller marks the node NotReady after missing heartbeats (50 seconds by default, 40 before Kubernetes 1.32), then waits the eviction grace (default 5 minutes) before marking pods for deletion. Pods on the dead node cannot confirm termination, so StatefulSet pods stay stuck to guard at-most-one semantics until the node object is deleted or force-deleted. Reciting the two timing windows and the StatefulSet caveat is exactly what "senior" sounds like. For the diagnosis itself, see [troubleshooting a NotReady node](/questions/node-notready-debug-kubernetes-node-failures).
+Nothing immediately. After missing heartbeats for 50 seconds (40 before Kubernetes 1.32), the node controller sets the node's `Ready` condition to `Unknown`, which `kubectl get nodes` shows as NotReady, and taints it as unreachable. Ordinary pods tolerate that taint for 5 minutes by default, and then they are marked for deletion. Pods on the dead node cannot confirm termination, so StatefulSet pods stay stuck, to guard at-most-one semantics, until the node comes back, its Node object is deleted, or you force-delete the pod after confirming the machine is off. Reciting the two timing windows and the StatefulSet caveat is exactly what "senior" sounds like. For the diagnosis itself, see [troubleshooting a NotReady node](/questions/node-notready-debug-kubernetes-node-failures).
 
 ### 14. How would you debug high p99 latency that appeared after moving a service to Kubernetes?
 
@@ -95,7 +95,7 @@ These get asked as warm-ups or filler. One or two sentences each is the right de
 20. **What is a headless service?** clusterIP: None; DNS returns the pod IPs directly instead of a virtual IP. Needed for StatefulSet stable network identities.
 21. **Namespace vs cluster-scoped resources?** Nodes, PersistentVolumes, StorageClasses and CRDs are cluster-scoped; most workloads are namespaced. RBAC can be either (Role vs ClusterRole), as in this [multi-tenant RBAC design](/blog/kubernetes-rbac-least-privilege-lockdown).
 22. **What does kubectl drain do?** Cordons the node, then evicts pods respecting PodDisruptionBudgets. DaemonSet pods are skipped (they would just come back).
-23. **How does HPA decide to scale?** Compares observed metric (CPU by default) against target across pods, scales toward the ratio, with a stabilisation window to prevent flapping. [HPA vs VPA](/questions/vpa-vs-hpa-when-to-use-which) shows the arithmetic.
+23. **How does HPA decide to scale?** Compares observed metric (CPU by default) against target across pods, scales toward the ratio, with a five-minute stabilisation window on the way down to prevent flapping. [HPA vs VPA](/questions/vpa-vs-hpa-when-to-use-which) shows the arithmetic.
 24. **CrashLoopBackOff: what is it and what is the first command?** Container repeatedly exits; back-off delay doubles up to five minutes. First command: `kubectl logs <pod> --previous` to see why the last run died.
 25. **What is the Ingress vs Gateway API story in 2026?** Ingress is frozen; Gateway API is the successor with typed routes and role separation. New platforms should default to Gateway API, and interviewers increasingly expect you to know it.
 

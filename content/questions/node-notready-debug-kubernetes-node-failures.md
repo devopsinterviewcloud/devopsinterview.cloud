@@ -8,7 +8,7 @@ category: kubernetes
 youtube: El6jy2FbeyQ
 ---
 
-Before anything else, find out whether the node's `Ready` condition is `False` or `Unknown`. `False` means the kubelet is alive and telling you what's wrong. `Unknown` means the control plane has stopped hearing from it. `kubectl get nodes` shows `NotReady` for both, and they lead to different places.
+Before anything else, find out whether the node's `Ready` condition is `False` or `Unknown`. `False` means the kubelet's last report said the node is unhealthy, and why. `Unknown` means the control plane has stopped hearing from it. `kubectl get nodes` shows `NotReady` for both, and they lead to different places.
 
 ## The answer interviewers want
 
@@ -44,16 +44,16 @@ The kubelet is reporting in. Typical messages:
 
 For a new node that never became ready, the CNI row is the first one to check.
 
-**What about a full disk?** `DiskPressure` on its own doesn't make a node NotReady. The kubelet sets that condition and starts evicting pods, and the node stays Ready. NotReady comes later, if the disk fills completely and the runtime or kubelet can't write any more. So check the disk early, and don't assume the pressure flag explains the status:
+**What about a full disk?** `DiskPressure` on its own doesn't make a node NotReady. The kubelet sets that condition and starts evicting pods, and the node stays Ready. NotReady can follow, if the runtime or the kubelet can't write any more. So check the disk early, and don't assume the pressure flag explains the status:
 
 ```bash
 df -h / /var/lib/containerd /var/lib/kubelet
-df -i /      # out of inodes looks just like out of space
+df -i / /var/lib/containerd /var/lib/kubelet   # out of inodes looks just like out of space
 ```
 
 ## Branch B: Ready is Unknown
 
-The control plane waits about 50 seconds without a heartbeat (the default in current versions) before it marks the node `Unknown`. The last heartbeat is recorded in a lease:
+The control plane waits about 50 seconds without a heartbeat (the default in current versions) before it marks the node `Unknown`. The last renewal is recorded in a lease:
 
 ```bash
 kubectl get lease worker-3 -n kube-node-lease -o jsonpath='{.spec.renewTime}{"\n"}'
@@ -69,7 +69,7 @@ Now work from the outside in:
 
 ## What happens to the pods meanwhile
 
-The node gets a taint, `node.kubernetes.io/not-ready` for `False` or `node.kubernetes.io/unreachable` for `Unknown`. Most pods tolerate these for 300 seconds by default, so for five minutes nothing moves. After that they're marked for deletion, and a Deployment creates replacements on other nodes.
+The node gets a taint, `node.kubernetes.io/not-ready` for `False` or `node.kubernetes.io/unreachable` for `Unknown`. Most pods tolerate these for 300 seconds by default, so for five minutes the pods stay where they are, although their Services normally stop sending them new traffic sooner. After that they're marked for deletion, and a Deployment creates replacements, which stay Pending until a node can take them.
 
 Two exceptions matter:
 
@@ -88,10 +88,10 @@ They're watching the order you do things in. Reading the condition first shows t
 
 **Are the containers on a NotReady node still running?** Often, yes. If only the kubelet or the network path failed, they keep running, though Services stop sending them traffic once their endpoints are marked not ready.
 
-**Should you drain it?** Cordon it so nothing new lands there. A drain needs a working kubelet to finish, so on an `Unknown` node it will hang.
+**Should you drain it?** Cordon it so nothing new lands there. A drain evicts pods through the API and then waits for them to disappear, which a dead kubelet can't confirm. On an `Unknown` node it can wait forever, so give it a `--timeout`.
 
 **The whole cluster went NotReady at once. Where do you look?** At what the nodes share: the API server's address, DNS, a firewall change, an expired certificate or a CNI upgrade.
 
 ## The common wrong answer
 
-"I'd restart the kubelet." Sometimes it works, and that's the problem. You've cleared the symptom, lost the moment to see the cause, and it'll be back tonight.
+"I'd restart the kubelet." Sometimes it works, and that's the problem. You've cleared the symptom and lost the evidence. The `Ready` reason, the events and the kubelet's logs are what tell a crashed runtime from a broken network path.

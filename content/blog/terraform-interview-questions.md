@@ -18,7 +18,7 @@ State maps your configuration's resource addresses to real provider object IDs, 
 
 ### 2. Your team of six runs Terraform from laptops with local state. What goes wrong and how do you fix it?
 
-Everything: divergent copies of the truth, overwritten changes, secrets in state sitting unencrypted on six laptops, no locking, no history. The fix is a remote backend (S3 with its native lock file, Azure Storage with blob leases, or HCP Terraform), encryption at rest, and CI as the only place `apply` runs. Mentioning "humans get plan, only the pipeline gets apply" is the sentence that marks you senior. If you bring up DynamoDB for S3 locking, call it the older method: `use_lockfile` replaced it and the DynamoDB arguments are deprecated. [S3 backend vs Terraform Cloud](/questions/terraform-state-backend-s3-vs-terraform-cloud) compares the options, and [Terraform state interview questions](/blog/terraform-state-interview-questions) goes much further into state.
+Everything: divergent copies of the truth, overwritten changes, secrets in state sitting unencrypted on six laptops, no shared lock, no shared history. The fix is a remote backend (S3 with its native lock file, Azure Storage with blob leases, or HCP Terraform), encryption at rest, and CI as the only place `apply` runs. Mentioning "humans get plan, only the pipeline gets apply" is the sentence that marks you senior. If you bring up DynamoDB for S3 locking, call it the older method: `use_lockfile` replaced it and the DynamoDB arguments are deprecated. [S3 backend vs Terraform Cloud](/questions/terraform-state-backend-s3-vs-terraform-cloud) compares the options, and [Terraform state interview questions](/blog/terraform-state-interview-questions) goes much further into state.
 
 ### 3. What does state locking protect against, and what does it NOT protect against?
 
@@ -26,7 +26,7 @@ It prevents two concurrent operations from mutating the same state and corruptin
 
 ### 4. Someone deleted a resource in the console. What do plan and apply do now?
 
-Terraform refreshes state, notices the object is gone, and plans to recreate it (configuration still declares it). The reverse case is the better follow-up: someone *changed* an attribute in the console. Terraform plans to revert it back to the configuration. If the console change was correct, you update the configuration to match, and this is the moment to say the word **drift** and describe running scheduled `terraform plan -detailed-exitcode` in CI to detect it before it surprises anyone. Here's [one drift worked from detection to fix](/questions/detecting-infrastructure-drift-before-it-breaks-production).
+Terraform refreshes state, notices the object is gone, and plans to recreate it (configuration still declares it). The reverse case is the better follow-up: someone *changed* an attribute in the console. Terraform plans to revert it back to the configuration. If the console change was correct, you update the configuration to match, and this is the moment to say the word **drift** and describe running a scheduled `terraform plan -refresh-only -detailed-exitcode` in CI to detect it before it surprises anyone. Here's [one drift worked from detection to fix](/questions/detecting-infrastructure-drift-before-it-breaks-production).
 
 ### 5. How do you remove a resource from Terraform management without destroying it?
 
@@ -52,7 +52,7 @@ A good module wraps a real architectural decision (your org's notion of "a servi
 
 ### 10. count vs for_each: when does count hurt you?
 
-count identifies instances by index, so removing one element from the middle renumbers everything after it, and Terraform plans to destroy and recreate resources that did not logically change. for_each identifies by key, so removals are surgical. Rule of thumb worth saying out loud: count for "N identical things", for_each for "these named things". [for_each vs count](/questions/terraform-for-each-vs-count-stop-using-count) covers moving live resources from one to the other.
+count identifies instances by index, so removing one element from the middle renumbers everything after it, and Terraform can plan to change or replace resources that did not logically change. for_each identifies by key, so removals are surgical. Rule of thumb worth saying out loud: count for "N identical things", for_each for "these named things". [for_each vs count](/questions/terraform-for-each-vs-count-stop-using-count) covers moving live resources from one to the other.
 
 ## Execution, CI/CD and day-2 operations
 

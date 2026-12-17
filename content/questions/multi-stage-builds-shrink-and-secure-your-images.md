@@ -48,12 +48,12 @@ Two details do the work here. `CGO_ENABLED=0` makes a static binary, which matte
 
 `scratch` is an empty filesystem, so everything you forgot is missing:
 
-- **CA certificates.** The first HTTPS call fails with `certificate signed by unknown authority`.
-- **Time zone data.** `time.LoadLocation` fails unless you embed it.
+- **CA certificates.** HTTPS calls to public sites fail with `certificate signed by unknown authority`, because the image has no root certificates to check against.
+- **Time zone data.** `time.LoadLocation("Europe/London")` fails unless you copy the zone files in or embed Go's `time/tzdata` package.
 - **A shell.** `docker exec ... sh` won't work, so plan to debug with `docker debug`, an ephemeral container in Kubernetes, or a separate debug build.
 - **User names.** Use a numeric `USER`, as above.
 
-A distroless static image includes certificates, time zone data and a non-root user, and costs a couple of megabytes. For most services that's the better default. [Alpine vs distroless vs scratch](/questions/alpine-vs-distroless-vs-scratch-base-image-showdown) compares them in detail.
+A distroless static image includes certificates and time zone data, runs as a non-root user if you pick the `:nonroot` tag, and costs a couple of megabytes. For most services that's the better default. [Alpine vs distroless vs scratch](/questions/alpine-vs-distroless-vs-scratch-base-image-showdown) compares them in detail.
 
 ## The same idea for a frontend
 
@@ -79,7 +79,7 @@ Most people can write a Dockerfile that works. This shows whether you think abou
 
 **Why not just delete the build tools in a later step?** The earlier layer still contains them, so the image doesn't get smaller. A new stage starts without those layers.
 
-**Is everything in the build stage private?** It isn't in the final image, but it can be in the build cache, and anyone who can pull a pushed cache can read it. Pass credentials with a [secret mount](/questions/docker-build-secrets-don-t-leak-credentials), not a build argument.
+**Is everything in the build stage private?** It isn't in the final image, but it can be in the build cache, and a cache pushed with `mode=max` includes those layers for anyone who can pull it. Pass credentials with a [secret mount](/questions/docker-build-secrets-don-t-leak-credentials), not a build argument.
 
 **How do you build only one stage?** `docker build --target build .` stops there, which is useful for running tests in CI with the full toolchain.
 

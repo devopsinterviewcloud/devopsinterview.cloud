@@ -41,21 +41,19 @@ Major updates aren't in the group, so each still gets its own pull request. Vers
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
+  "ignorePresets": ["group:monorepos", "group:recommended"],
+  "enabledManagers": ["npm"],
   "schedule": ["before 9am on monday"],
   "packageRules": [
     {
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "minor and patch"
-    },
-    {
-      "matchPackageNames": ["/^@aws-sdk//"],
-      "groupName": "aws sdk"
     }
   ]
 }
 ```
 
-Later rules win, so the AWS packages get their own pull request here and everything else minor goes into the first group. Renovate keeps majors separate by default. On GitHub it can also raise fixes for known vulnerabilities outside the schedule, as long as Dependabot alerts are enabled and the app may read them.
+`ignorePresets` switches off the grouping Renovate does for related packages, so each major update gets its own pull request, as with Dependabot. Many teams leave that grouping on. The schedule is a window in which Renovate may open pull requests, in UTC unless you set a time zone, and the bot still has to run during it. On GitHub it can also raise fixes for known vulnerabilities outside the schedule, as long as Dependabot alerts are enabled and the app may read them.
 
 ## Side by side
 
@@ -76,7 +74,7 @@ Group minor and patch updates and it's closer to 20 pull requests plus the major
 
 ## When to merge automatically
 
-Patch updates to development dependencies are the usual place to start, once the test suite would really catch a break. Add a waiting period of a few days for new releases, because most malicious packages are found and pulled quickly. Renovate calls this `minimumReleaseAge` and Dependabot calls it `cooldown`.
+Patch updates to development dependencies are the usual place to start, once the test suite would really catch a break. Add a waiting period of a few days for new releases, because many malicious packages are found and pulled within days, though some last much longer. Renovate calls this `minimumReleaseAge` and Dependabot calls it `cooldown`. Dependabot's security updates skip the wait.
 
 Don't merge major versions automatically, or anything your tests never exercise.
 

@@ -19,15 +19,15 @@ Open the browser's developer tools, reproduce the failure, and look at the reque
 | What you see | Likely cause | Where to fix it |
 |---|---|---|
 | An `OPTIONS` request that failed, and no real request after it | The CORS preflight was refused | The server or the proxy in front of it |
-| The real request returns 200, but the console shows a CORS error | The response has no matching `Access-Control-Allow-Origin` | The server |
-| A 401, and no cookie was sent | Cookie rules: `SameSite`, `Secure`, or `credentials` not set in `fetch` | The cookie's settings and the frontend |
+| The real request returns 200, but the console shows a CORS error | The response has no matching `Access-Control-Allow-Origin`, or no `Access-Control-Allow-Credentials: true` when the page uses `credentials: 'include'` | The server |
+| A 401, and no cookie was sent | `credentials: 'include'` isn't set in `fetch`, or the cookie's `SameSite`, `Secure` or `Domain` rules it out | The cookie's settings and the frontend |
 | Blocked as "mixed content" | An `https` page calling an `http` API | Serve the API over HTTPS |
 | A certificate error | A self-signed certificate. Postman may have verification switched off | The certificate |
 | `blocked:csp` | The page's Content Security Policy | The `connect-src` directive |
 | `ERR_BLOCKED_BY_CLIENT` | An ad blocker or extension | Try a clean browser profile |
 | A 502 or 504 with a CORS error in the console | The proxy's error page has no CORS headers | The outage. CORS is a side effect |
 
-The last row wastes the most time. The console says CORS, so people edit CORS settings, while the API is simply down.
+The last row wastes the most time. The console says CORS, so people edit CORS settings, while the real failure is between the proxy and the API.
 
 ## Reproduce it without a browser
 
@@ -49,7 +49,7 @@ access-control-allow-methods: GET, POST
 access-control-allow-headers: content-type
 ```
 
-If you get a 401, your authentication runs before your CORS handling. Browsers don't send credentials on a preflight, so `OPTIONS` has to be answered before the login check. If you get a redirect to a login page or from `http` to `https`, that fails too, because a preflight can't follow redirects.
+If you get a 401, your authentication runs before your CORS handling. Browsers don't send credentials on a preflight, so `OPTIONS` has to be answered before the login check. If `OPTIONS` itself gets a redirect, to a login page or from `http` to `https`, that fails too, because a preflight can't follow redirects.
 
 Once you know it's a header problem, [CORS errors explained](/questions/cors-errors-why-your-api-calls-fail) covers which header does what, and why `*` stops working when cookies are involved.
 

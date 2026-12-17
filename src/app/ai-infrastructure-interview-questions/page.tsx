@@ -135,7 +135,7 @@ export default function AiInfrastructurePage() {
             Want to practice the investigation, not just read answers? The token bill went up and traffic
             stayed flat. Find out why in the free{' '}
             {/* The lab is a static SPA served from public/ via a rewrite, so keep this as a plain anchor. */}
-            <a href="/labs/token-cost/" className="font-semibold underline underline-offset-4 hover:decoration-2">
+            <a href="/labs/token-cost" className="font-semibold underline underline-offset-4 hover:decoration-2">
               token-cost incident lab
             </a>.
           </aside>

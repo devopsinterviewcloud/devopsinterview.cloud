@@ -29,7 +29,7 @@ resource "aws_instance" "web" {
 
 During an incident, someone resizes the instance to `t3.large` in the console and forgets to mention it.
 
-**Detect it.** `-refresh-only` compares state with what the provider reports now, and leaves your configuration changes out of it:
+**Detect it.** `-refresh-only` compares state with what the provider reports now, and leaves changes to your resource code out of it:
 
 ```bash
 terraform plan -refresh-only -detailed-exitcode -input=false
@@ -52,25 +52,30 @@ The exit code is what your scheduled job reads: 0 for no changes, 1 for an error
 ## The scheduled job
 
 ```bash
+set -eu
 terraform init -input=false
-code=0
-terraform plan -refresh-only -detailed-exitcode -input=false -lock=false || code=$?
 
-case $code in
-  0) echo "no drift" ;;
-  2) echo "drift found"; exit 2 ;;
-  *) echo "plan failed"; exit 1 ;;
-esac
+code=0
+terraform plan -refresh-only -detailed-exitcode -input=false \
+  -lock-timeout=5m -out=drift.tfplan || code=$?
+if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then echo "plan failed"; exit 1; fi
+
+terraform show -json drift.tfplan > drift.json
+count=$(jq '[.resource_drift[]? | select(.change.actions != ["no-op"])] | length' drift.json)
+if [ "$count" -gt 0 ]; then echo "$count drifted"; exit 2; fi
+echo "no drift"
 ```
 
-Give it read-only cloud credentials. `-lock=false` keeps the check from blocking a real apply, at the cost of an occasional false alarm if one is running at the time. Plan output can include sensitive values, so send a link to the job and not the full text to a chat channel.
+The script counts drifted resources because exit code 2 can also mean that only an output changed. It leaves out `no-op` entries, which are resources that only changed address, for example through a `moved` block.
+
+Give it read-only cloud credentials, plus permission to write the state lock. `-lock-timeout=5m` makes it wait for a running apply, so it doesn't compare against a half-finished one. The plan files and their output can include sensitive values, so don't keep them as build artifacts, and send a link to the job and not the full text to a chat channel.
 
 Once a day suits most stacks. Run it more often for the few where a manual change would hurt, as long as you stay inside the provider's API rate limits.
 
-## What this check can't see
+## Where this check falls short
 
 - **Resources Terraform never managed.** A security group created by hand isn't in state, so no plan will mention it. You need an inventory or a service such as AWS Config for that.
-- **Attributes you told it to ignore.** Anything under `ignore_changes` is skipped in a normal plan. That's right for an autoscaling group's desired capacity and wrong as a way to silence a noisy diff.
+- **Attributes you told Terraform to ignore.** `ignore_changes` stops a normal plan from putting a value back. A refresh-only plan can still report the difference, so an autoscaling group's desired capacity may show up as drift every day. If you filter it out, filter only that attribute, so you still hear about it when somebody deletes the group.
 - **Why it changed.** The plan shows what's different. CloudTrail or your cloud's audit log shows who did it.
 
 On tools: HCP Terraform can run drift checks for you about once a day. `driftctl` still comes up in interviews, but it's in maintenance mode, so don't build something new on it. Checkov scans code for misconfiguration and doesn't look for drift at all.

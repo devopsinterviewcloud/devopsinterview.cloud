@@ -14,7 +14,7 @@ Both tools add nodes when pods can't be scheduled. Cluster Autoscaler makes a no
 
 Cluster Autoscaler works with node groups, which on EKS means managed node groups or Auto Scaling groups. When a pod is unschedulable, it simulates adding a node from each group, finds the groups where the pod would fit, picks one and raises its desired size. It can only choose shapes you set up in advance.
 
-Karpenter has no node groups to scale. You describe what's allowed in a `NodePool`: instance families, sizes, zones, Spot or on-demand, and a ceiling on total capacity. When pods are pending, it looks at what they need together, picks instance types that fit and launches them through the EC2 API.
+Karpenter has no node groups to scale. You describe what's allowed in a `NodePool`: instance families, sizes, zones, Spot or on-demand, and a limit on total capacity, which a fast scale-up can briefly overshoot. When pods are pending, it looks at what they need together, picks instance types that fit and launches them through the EC2 API.
 
 Cluster Autoscaler is still a sound choice for steady clusters with a few known workload shapes, for teams that already manage node groups well, and on clouds where a Karpenter provider isn't mature. Karpenter earns its keep when workloads vary a lot in size, or when you'd otherwise maintain a long list of node groups.
 
@@ -24,7 +24,7 @@ Say a batch pod requests 6 vCPU and 20 GiB, and the cluster has one node group o
 
 **Cluster Autoscaler:** it simulates a new `m5.xlarge`, sees that the pod still wouldn't fit, and does nothing. The pod stays Pending, and `kubectl describe pod` shows an event saying the pod didn't trigger scale-up because of insufficient CPU and memory. Someone has to add a node group with bigger instances or lower the request.
 
-**Karpenter:** with a NodePool like this one, it can launch something with 8 vCPU, and the pod schedules there:
+**Karpenter:** with a NodePool like this one, and the `EC2NodeClass` it points to already in place, it can launch something like an `m5.2xlarge` (8 vCPU, 32 GiB), and the pod schedules there:
 
 ```yaml
 apiVersion: karpenter.sh/v1
@@ -72,7 +72,7 @@ They want the mechanism, not "Karpenter is newer and faster". Being able to say 
 
 **How would you catch oversized requests under Karpenter?** Compare requests with usage from your metrics, or run [VPA in recommendation mode](/questions/vpa-vs-hpa-when-to-use-which). Scaling behavior won't flag it for you, so watch the request-to-usage ratio per workload and set a CPU limit on each NodePool.
 
-**Can you run both in one cluster?** Yes, during a migration for example, but give each its own workloads through node selectors or taints. Otherwise both can react to the same pending pod.
+**Can you run both in one cluster?** Yes, during a migration for example, but give each its own workloads. Use a node selector or required affinity to send pods to one set of nodes, and a taint to keep the others off. Otherwise both can react to the same pending pod.
 
 **Where does Karpenter itself run?** On capacity it doesn't manage, such as a small managed node group or Fargate, so it can't remove the node it's running on. With EKS Auto Mode, AWS runs the node autoscaling for you.
 
@@ -80,4 +80,4 @@ They want the mechanism, not "Karpenter is newer and faster". Being able to say 
 
 ## The common wrong answer
 
-"Karpenter is the newer, faster Cluster Autoscaler." It skips the real difference, choosing from fixed groups versus choosing an instance at launch, and it misses the cost of that flexibility: a wrong request no longer stops anything, it just gets paid for.
+"Karpenter is the newer, faster Cluster Autoscaler." It skips the real difference, choosing from fixed groups versus choosing an instance at launch, and it misses the cost of that flexibility: where the NodePool allows it, an inflated request can simply buy a bigger instance.

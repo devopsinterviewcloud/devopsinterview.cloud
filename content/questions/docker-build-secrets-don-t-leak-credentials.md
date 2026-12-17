@@ -55,7 +55,7 @@ A more typical case is a private npm registry:
 FROM node:24 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=true npm ci
 COPY . .
 RUN npm run build
 
@@ -63,21 +63,28 @@ FROM nginx:stable-alpine
 COPY --from=build /app/dist /usr/share/nginx/html
 ```
 
+Build it with `docker build --secret id=npmrc,src=$HOME/.npmrc .`, and list `.npmrc` in `.dockerignore`. If a copy with a token sits in the project folder, `COPY . .` puts it in the build stage and undoes the work.
+
 For private Git repositories over SSH, `--mount=type=ssh` does the same job with your SSH agent.
 
-## Prove the secret isn't in there
+## Check that the secret isn't in the image
 
-Search the history, then every layer:
+Search the history and every layer for the dummy token, in both images:
 
 ```bash
-docker history --no-trunc secret-demo | grep dummy-token-123
+check() {
+  docker history --no-trunc "$1" | grep dummy-token-123
+  dir=$(mktemp -d)
+  docker save "$1" | tar -x -C "$dir"
+  find "$dir" -type f -exec sh -c \
+    'gzip -dcf "$1" | grep -aq dummy-token-123 && echo "found in $1"' _ {} \;
+}
 
-mkdir layers && docker save secret-demo | tar -x -C layers
-find layers -type f -exec sh -c \
-  'gzip -dcf "$1" | grep -aq dummy-token-123 && echo "found in $1"' _ {} \;
+check arg-demo      # finds the token, so the check works
+check secret-demo   # prints nothing
 ```
 
-Both should print nothing. Run the same commands against an image built with `ARG` first, so you know the check can fail.
+This looks for one known string. It can't read layers compressed with zstd, and it doesn't cover build logs or the provenance published next to an image, so check those separately.
 
 ## What each approach leaves behind
 
@@ -86,7 +93,7 @@ Both should print nothing. Run the same commands against an image built with `AR
 | `ARG` | The value, in the history when a `RUN` step uses it, and possibly in build provenance |
 | `ENV` | The value, in the image config and in every container started from it |
 | `COPY`, then `rm` in a later step | The whole file, in the earlier layer |
-| `ARG` in an earlier stage only | Nothing in the final image, but the value can stay in the build cache and provenance |
+| `ARG` in an earlier stage only | Nothing in a final image that only copies clean files from that stage, but the value can stay in the build cache and provenance |
 | Secret mount | Nothing, unless your command prints it or writes it to a file |
 
 That last exception matters. `npm config set` or `git clone https://user:token@...` can write the token to disk on their own, and then it's in the layer again.

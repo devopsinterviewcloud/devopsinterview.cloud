@@ -34,7 +34,7 @@ Market share has been stable for years: AWS around 30 percent, Azure around 20-2
 
 **Why it works:** in enterprise and government-adjacent markets, Azure demand is intense and often less competed. If your region or industry is Microsoft country, an Azure path gets interviews an AWS cert would not.
 
-**The trap:** Azure's portal-first culture can leave you shallow on automation. Interviewers at good Azure shops probe for CLI, Bicep or Terraform fluency precisely because so many candidates lack it. [Azure DevOps YAML templates](/questions/azure-devops-pipelines-yaml-templates) are a common place to start.
+**The trap:** Azure's portal-first culture can leave you shallow on automation. Interviewers at good Azure shops probe for CLI, Bicep or Terraform fluency precisely because so many candidates lack it. Practise with the Azure CLI and Bicep for AZ-104, and leave [Azure DevOps YAML templates](/questions/azure-devops-pipelines-yaml-templates) for AZ-400.
 
 ## If you pick GCP
 

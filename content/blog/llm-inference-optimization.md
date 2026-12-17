@@ -185,6 +185,6 @@ The free [PromQL question](/questions/prometheus-promql-5-queries-you-must-know)
 - How do you choose between FP8, INT8 and INT4 quantization?
 - How would you route and autoscale LLM traffic on model-server load?
 
-The free [token cost incident lab](/labs/token-cost/) lets you practise on a live case: an LLM bill that went up while traffic stayed flat.
+The free [token cost incident lab](/labs/token-cost) asks you to find out why an LLM bill went up when traffic didn't.
 
 No book in the series covers LLM serving end to end, but the [DevOps Interview Mastery bundle](/ebooks/complete-devops-mastery-bundle) covers the platform it runs on: five books and 252 senior-level questions with worked answers across cloud, Kubernetes, Terraform, CI/CD and SRE. A few are about AI and ML workloads: cutting AI/ML infrastructure costs without sacrificing training throughput or inference latency (Cloud Platforms), designing a custom Kubernetes scheduler for GPU ML workloads and building an MLOps platform on Kubernetes (Containers & Orchestration), and building a pipeline that trains, validates and ships a model (CI/CD & GitOps). Every purchase includes the free Interview-Day Playbook with a 7-day and 24-hour prep plan and a system-design walkthrough scaffold. If a full AI infrastructure book goes ahead, the [AI infrastructure interview questions page](/ai-infrastructure-interview-questions) is where to get the one email about it.
