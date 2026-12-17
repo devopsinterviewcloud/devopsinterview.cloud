@@ -1,38 +1,83 @@
 ---
-title: Karpenter vs Cluster Autoscaler - Node Scaling Compared
-description: When to choose Karpenter over Cluster Autoscaler for Kubernetes node scaling, and the hidden risk flexible provisioning can mask.
+title: Karpenter vs Cluster Autoscaler: How EKS Adds Nodes
+description: How Cluster Autoscaler and Karpenter each handle one pending pod on EKS, where a node group blocks you, and how Karpenter can hide an oversized request.
 date: 2026-10-22
-keywords: kubernetes, devops interview questions, karpenter vs cluster autoscaler, kubernetes node autoscaling interview, karpenter cluster autoscaler comparison, kubernetes interview questions
+updated: 2026-12-17
+keywords: karpenter vs cluster autoscaler, cluster autoscaler vs karpenter, eks node autoscaling, kubernetes node autoscaling interview, karpenter interview questions
 category: kubernetes
 youtube: AygyEmg7zSY
 ---
 
-Node autoscaling questions come up often in Kubernetes platform interviews, and this specific comparison is a good test because it separates candidates who've only read the docs from candidates who've actually run both in production.
+Both tools add nodes when pods can't be scheduled. Cluster Autoscaler makes a node group you already defined bigger. Karpenter picks an instance type from a range you allow and launches it directly. The clearest way to show you know the difference is to follow one pending pod through each.
 
 ## The answer interviewers want
 
-The short version: Cluster Autoscaler scales existing node groups. Karpenter provisions any instance type your NodePool allows, directly. Think rigid versus flexible.
+Cluster Autoscaler works with node groups, which on EKS means managed node groups or Auto Scaling groups. When a pod is unschedulable, it simulates adding a node from each group, finds the groups where the pod would fit, picks one and raises its desired size. It can only choose shapes you set up in advance.
 
-Cluster Autoscaler works within the boundaries of node groups you've already defined, usually tied to an autoscaling group with a fixed instance type or a small set of allowed types. It adds or removes nodes from those groups based on pending pods. That's fine, but it's rigid - you're constrained by whatever shapes you pre-defined.
+Karpenter has no node groups to scale. You describe what's allowed in a `NodePool`: instance families, sizes, zones, Spot or on-demand, and a ceiling on total capacity. When pods are pending, it looks at what they need together, picks instance types that fit and launches them through the EC2 API.
 
-Karpenter skips the node group abstraction entirely. It looks at unschedulable pods and provisions whatever instance type fits best, directly from the cloud provider's API. That flexibility is why Karpenter wins for mixed workloads - it picks optimal instance types automatically instead of forcing everything into a handful of pre-provisioned shapes.
+Cluster Autoscaler is still a sound choice for steady clusters with a few known workload shapes, for teams that already manage node groups well, and on clouds where a Karpenter provider isn't mature. Karpenter earns its keep when workloads vary a lot in size, or when you'd otherwise maintain a long list of node groups.
 
-Cluster Autoscaler is still the better fit for predictable, homogeneous clusters where you know your workload profile ahead of time and don't need per-pod instance selection logic.
+## One pending pod, two outcomes
 
-Here's the part most people miss: Karpenter's flexibility can hide oversized resource requests. Cluster Autoscaler can only add nodes in the shapes you defined, so a pod that requests more than any of them stays Pending and someone notices. Karpenter just picks a bigger instance type, so the inflated request shows up as a larger bill instead of an error. Neither tool looks at actual usage; both size capacity from declared requests, and requests set too low lead to overpacked nodes and OOM kills under either one.
+Say a batch pod requests 6 vCPU and 20 GiB, and the cluster has one node group of `m5.xlarge` (4 vCPU, 16 GiB).
+
+**Cluster Autoscaler:** it simulates a new `m5.xlarge`, sees that the pod still wouldn't fit, and does nothing. The pod stays Pending, and `kubectl describe pod` shows an event saying the pod didn't trigger scale-up because of insufficient CPU and memory. Someone has to add a node group with bigger instances or lower the request.
+
+**Karpenter:** with a NodePool like this one, it can launch something with 8 vCPU, and the pod schedules there:
+
+```yaml
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: general
+spec:
+  template:
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: default
+      requirements:
+        - key: karpenter.k8s.aws/instance-category
+          operator: In
+          values: ["c", "m", "r"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand"]
+  limits:
+    cpu: "200"
+```
+
+**Now the counterexample.** Suppose that pod really uses 1 vCPU and 3 GiB, and someone typed 6 and 20. Under Cluster Autoscaler the mistake is loud, because the pod is stuck and a person looks at it. Under Karpenter it's quiet, because a bigger node appears and the pod runs. You find out from the bill. Neither tool looks at real usage; both size capacity from requests. And if a pod asks for something the NodePool doesn't allow, such as a GPU, Karpenter leaves it Pending too.
+
+## Side by side
+
+| | Cluster Autoscaler | Karpenter |
+|---|---|---|
+| You configure | Node groups with minimum and maximum sizes | NodePools with allowed instance types and limits |
+| Instance type chosen | When you create the group | When the node is launched |
+| Pod too big for existing shapes | Stays Pending until you add a group | Gets a bigger instance, if the NodePool allows it |
+| Removing capacity | Removes nodes that are mostly unrequested (under 50% by default) and whose pods fit elsewhere | Removes nodes, or replaces them with cheaper ones |
+| Your guardrails | Maximum group size, PodDisruptionBudgets | NodePool limits, disruption budgets, PodDisruptionBudgets |
+| Easy to miss | Too many groups to maintain | Inflated requests that turn into bigger nodes |
+
+For what this does to the bill, with the arithmetic, see [Karpenter vs Cluster Autoscaler cost on EKS](/questions/karpenter-vs-cluster-autoscaler-cost-comparison).
 
 ## Why interviewers ask this
 
-This question tests whether you understand the actual mechanism behind each tool, not just the marketing pitch that "Karpenter is newer and faster." Interviewers want to see that you can match a scaling tool to a workload shape, and that you think about second-order effects - like how a tool's strength can hide a separate configuration problem.
+They want the mechanism, not "Karpenter is newer and faster". Being able to say what each tool does with the same pending pod, and which mistakes each one hides, shows you'd know where to look when a pod doesn't schedule.
 
 ## Follow-ups to expect
 
-**How would you catch resource request misconfigurations under Karpenter?** You'd need separate visibility into request-versus-usage ratios, from VPA recommendations or your metrics stack. Karpenter will buy a bigger node for an inflated request rather than leave the pod Pending, so scaling behavior won't flag it for you.
+**How would you catch oversized requests under Karpenter?** Compare requests with usage from your metrics, or run [VPA in recommendation mode](/questions/vpa-vs-hpa-when-to-use-which). Scaling behavior won't flag it for you, so watch the request-to-usage ratio per workload and set a CPU limit on each NodePool.
 
-**Would you run both in the same cluster?** You can, but scope them so each owns different workloads, through node selectors or taints, or both can react to the same pending pods.
+**Can you run both in one cluster?** Yes, during a migration for example, but give each its own workloads through node selectors or taints. Otherwise both can react to the same pending pod.
 
-**What's the operational cost of Karpenter's flexibility?** More instance type variety means more variability in node behavior and harder-to-predict bin packing, which some teams trade off against the cost savings.
+**Where does Karpenter itself run?** On capacity it doesn't manage, such as a small managed node group or Fargate, so it can't remove the node it's running on. With EKS Auto Mode, AWS runs the node autoscaling for you.
+
+**A pod is Pending and neither tool adds a node. What do you check?** The pod's events first. Common causes are a node selector or affinity nothing satisfies, a volume tied to one zone, a group at its maximum, a NodePool at its limit, or a cloud quota.
 
 ## The common wrong answer
 
-Candidates usually say "Karpenter is just the newer, faster version of Cluster Autoscaler" and stop there. That misses the actual architectural difference - node groups versus direct provisioning - and it completely skips the resource request masking risk, which is the detail that signals real production experience.
+"Karpenter is the newer, faster Cluster Autoscaler." It skips the real difference, choosing from fixed groups versus choosing an instance at launch, and it misses the cost of that flexibility: a wrong request no longer stops anything, it just gets paid for.

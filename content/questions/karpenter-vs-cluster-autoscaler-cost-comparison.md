@@ -1,36 +1,70 @@
 ---
-title: Karpenter vs Cluster Autoscaler - Cost Comparison
-description: Karpenter vs Cluster Autoscaler cost comparison: how exact-fit provisioning and consolidation cut idle spend at scale.
+title: Karpenter vs Cluster Autoscaler Cost on EKS
+description: Work out whether Karpenter would cut your EKS bill. Two workload mixes with the node-hour arithmetic, including one where the cost doesn't change at all.
 date: 2026-10-22
-keywords: finops, devops interview questions, karpenter vs cluster autoscaler, karpenter cost savings, kubernetes autoscaler interview questions, karpenter interview questions
+updated: 2026-12-17
+keywords: karpenter vs cluster autoscaler cost, karpenter cost savings, cluster autoscaler vs karpenter cost on eks, eks node cost optimization, karpenter interview questions
 category: finops
 youtube: UmNf9hRXj8c
 ---
 
-A team scaling EKS or any Kubernetes cluster eventually has to justify its autoscaler choice to finance, not just to platform engineers. Interviewers use this question to see if you understand cost mechanics, not just API syntax.
+Karpenter saves money when your pods waste space on the nodes you have now. If they already pack well, it saves little or nothing. A good answer shows how you'd work that out before promising finance a number.
 
 ## The answer interviewers want
 
-Cluster Autoscaler scales existing node groups. It adds or removes nodes from pre-defined groups, which means your node shapes are fixed ahead of time and often oversized for the actual pod mix. Karpenter skips node groups entirely. It provisions exact-fit nodes in seconds, matching instance type and size to what the pending pods actually need.
+You pay for nodes, not pods. So the cost question is how much of what you bought is sitting unrequested, and whether a different set of instance types would leave less of it.
 
-In production, that difference shows up directly in the bill. Karpenter picks spot instances when NodePool and pod requirements allow them, bin-packs pods tighter onto fewer nodes, and cuts the idle capacity that Cluster Autoscaler tends to leave running because it's working with coarser node group boundaries.
+Cluster Autoscaler adds nodes in the shapes your node groups define. If a pod shape doesn't divide neatly into that node, every node carries the same leftover, and it only removes a node when most of it is unrequested. Karpenter can choose among instance sizes when it launches, and its consolidation feature removes or replaces nodes later when the same pods would fit on something cheaper.
 
-The part most people skip: Karpenter's consolidation feature, where it actively repacks and terminates underused nodes, is where much of the saving comes from, and how much depends on how fragmented your nodes were. But that savings isn't free. Consolidation needs disruption budgets and PDBs that fit your workloads, or it can move pods more often than they tolerate and you trade cost savings for instability.
+Two things people credit to Karpenter that aren't exclusive to it: Spot instances, which node groups can also use, and lower requests, which save money under either tool.
 
-So when someone asks "Karpenter versus Cluster Autoscaler," the real answer is cost. Karpenter wins on bin-packing efficiency and spot adoption, but only if you've done the work to tune disruption behavior.
+## The arithmetic, with two workload mixes
+
+These are made-up round numbers to show the method. Assume every instance costs $0.05 per vCPU-hour, so 4, 8 and 16 vCPU nodes cost $0.20, $0.40 and $0.80 an hour. After system reservations and DaemonSets, assume 3.7, 7.7 and 15.6 vCPU are usable, and that memory isn't the limit. A month is 730 hours.
+
+**Mix A: 10 pods requesting 3 vCPU each.** The node group uses 4 vCPU nodes.
+
+| Nodes | Pods per node | Nodes needed | Cost per hour | Cost per month |
+|---|---|---|---|---|
+| 4 vCPU (today) | 1 | 10 | $2.00 | $1,460 |
+| 8 vCPU | 2 | 5 | $2.00 | $1,460 |
+| 16 vCPU | 5 | 2 | $1.60 | $1,168 |
+
+Ten nodes of 4 vCPU buy 40 vCPU to run 30 vCPU of requests. Choosing 16 vCPU nodes cuts the bill by 20%. It also puts half the service on one machine, so topology spread rules or a higher node count may take some of that saving back.
+
+**Mix B: 20 pods requesting 1.75 vCPU each.** Same node group.
+
+| Nodes | Pods per node | Nodes needed | Cost per hour |
+|---|---|---|---|
+| 4 vCPU (today) | 2 | 10 | $2.00 |
+| 8 vCPU | 4 | 5 | $2.00 |
+| Two 16 vCPU and one 8 vCPU | 8 and 4 | 3 | $2.00 |
+
+Nothing changes. These pods already fill the nodes about as well as the larger sizes would, so moving to Karpenter is a question of how much node-group work it saves, not of the bill.
+
+Real clusters sit between the two, and the numbers move through the day. The same arithmetic works with your own rates: for each hour, add up node-hours times price, and compare that with the cheapest set of allowed instances that would hold the same requests.
+
+## What else goes on the bill
+
+- **Spot.** Discounts can be large, but capacity can be taken back at short notice. Only count it for workloads that survive that, and only count the extra Spot you'd use beyond what your node groups use already.
+- **Management fees.** Running Karpenter yourself has no license fee, only the small capacity it runs on. EKS Auto Mode adds a per-instance management charge on top of EC2.
+- **Commitments.** If Savings Plans or Reserved Instances already cover your usage, dropping nodes below the commitment doesn't lower the bill until it ends.
+- **Disruption.** Consolidation moves pods. Without PodDisruptionBudgets and sensible NodePool disruption budgets, the saving shows up as restarts.
 
 ## Why interviewers ask this
 
-This question separates people who've read the docs from people who've run either tool against a real bill. They're checking whether you can connect a scheduling mechanism (exact-fit provisioning, bin-packing) to a dollar outcome, and whether you know that Karpenter's savings come with an operational cost: tuning disruption budgets so consolidation doesn't thrash your workloads.
+They want to see if you can connect a scheduling mechanism to a dollar figure. Saying "it bin-packs better" is half an answer. Saying what you'd measure, and that the result can be zero, is the rest of it.
 
 ## Follow-ups to expect
 
-**What is a disruption budget and why does it matter here?** It's the setting that controls how aggressively Karpenter can terminate and reschedule nodes during consolidation. Out of the box it caps disruption at 10% of a NodePool's nodes at a time and respects PodDisruptionBudgets, so the real risk is workloads with no PDBs or a budget that doesn't fit them.
+**What would you measure before switching?** Requested versus allocatable CPU and memory per node group over a couple of weeks. A large, steady gap means there's something to save. Then check requested versus used, because [right-sizing the pods](/questions/kubernetes-cost-optimization-right-size-your-pods) may save more than changing the autoscaler.
 
-**What happens if you don't tune it?** Pods without PDBs or `karpenter.sh/do-not-disrupt` get moved whenever consolidation finds a cheaper layout, which can cause availability problems even though the compute bill looks great. You end up fighting restarts instead of saving money.
+**What is a disruption budget here?** The NodePool setting that limits how many nodes Karpenter can disrupt at once. The default is 10% of the NodePool's nodes, and it respects PodDisruptionBudgets as well.
 
-**Why does Cluster Autoscaler leave idle capacity running?** Because every node in a group has the same fixed shape, the pod mix rarely fills each one, and Cluster Autoscaler only removes a node once it's mostly idle (under 50% requested by default) and its pods fit elsewhere. Karpenter picks instance types to fit the pending pods, so less is left over.
+**Why does Cluster Autoscaler leave a half-empty node running?** It only considers a node for removal when requests on it are below a threshold, 50% by default, and its pods fit elsewhere. A node at 60% stays.
+
+How the two tools decide what to launch in the first place is covered in [how EKS adds nodes](/questions/karpenter-vs-cluster-autoscaler-node-scaling-compared).
 
 ## The common wrong answer
 
-Most candidates answer this with a feature comparison: Karpenter is faster, Karpenter doesn't need node groups, Karpenter is newer. That's true but it misses the actual interview target, which is cost. Saying "Karpenter is better" without explaining bin-packing, spot selection, and the consolidation tradeoff sounds like a tool preference, not a cost analysis, and that's what separates a junior answer from a senior one.
+Quoting a savings percentage from a blog post. It depends on your pod shapes, your existing commitments and how much Spot you can tolerate. An interviewer who has been through it will ask where the number came from.

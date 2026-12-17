@@ -1,34 +1,97 @@
 ---
-title: Node NotReady - Debug Kubernetes Node Failures
-description: Learn how to debug a NotReady Kubernetes node step by step, including the full disk cause interviewers expect you to name.
+title: Kubernetes Node NotReady: A Troubleshooting Walkthrough
+description: Debug a Kubernetes node in NotReady: read whether Ready is False or Unknown, follow the matching branch, and know what happens to the pods in the meantime.
 date: 2026-10-22
-keywords: kubernetes, devops interview questions, kubernetes interview questions, kubernetes node notready debug, k8s node troubleshooting interview
+updated: 2026-12-17
+keywords: kubernetes node notready, node not ready kubernetes, kubelet not ready, kubernetes node troubleshooting, node unknown status, kubernetes interview questions
 category: kubernetes
 youtube: El6jy2FbeyQ
 ---
 
-A node flips to NotReady in production and everyone looks at you to explain why. This comes up constantly in Kubernetes interviews because it is a fast way to see whether you actually troubleshoot methodically or just panic and start restarting things.
+Before anything else, find out whether the node's `Ready` condition is `False` or `Unknown`. `False` means the kubelet is alive and telling you what's wrong. `Unknown` means the control plane has stopped hearing from it. `kubectl get nodes` shows `NotReady` for both, and they lead to different places.
 
 ## The answer interviewers want
 
-Start with `kubectl get nodes` to confirm the status, then `kubectl describe node <name>` to see the reported conditions. NotReady means the node's `Ready` condition is `False` or `Unknown`. `False` means the kubelet is still reporting in but says something is wrong; `Unknown` means its heartbeats stopped arriving. Either way, it is not necessarily the node itself that is down.
+1. Is it one node or many? Many at once points to the network, the control plane or a bad rollout, not to a node.
+2. Read the `Ready` condition: its status, reason and message.
+3. If it's `False`, the message usually names the cause. If it's `Unknown`, check whether the machine is running and can reach the API server.
+4. Look at the kubelet and container runtime on the node.
+5. Know what's happening to the pods while you do this.
 
-From there, go straight to the kubelet logs, either through `journalctl -u kubelet` on the node or through your logging pipeline if you cannot SSH in. You are looking for three usual suspects: disk pressure, memory issues, or container runtime failures (things like the container runtime not responding, or crashing).
+## Step 1: read the condition
 
-Here is the part that separates a canned answer from a real one: NotReady is often something mundane, not an exotic hardware failure or networking blip, and a full disk is a classic, usually logs filling the root partition. Crossing the kubelet's eviction threshold only sets `DiskPressure` and starts evicting pods; the node stays Ready. It's when the disk fills completely and the container runtime or kubelet starts failing that the node drops to NotReady. So after checking conditions and logs, check disk usage on the node directly before you assume something more complicated is going on.
+```bash
+kubectl get nodes
+kubectl describe node worker-3
+```
+
+Or go straight to the field:
+
+```bash
+kubectl get node worker-3 \
+  -o jsonpath='{range .status.conditions[?(@.type=="Ready")]}{.status}{"\n"}{.reason}{"\n"}{.message}{"\n"}{end}'
+```
+
+## Branch A: Ready is False
+
+The kubelet is reporting in. Typical messages:
+
+| Message contains | Look at |
+|---|---|
+| `container runtime is down` | `systemctl status containerd` and its logs |
+| `PLEG is not healthy` | A slow or stuck runtime, often an overloaded disk |
+| `cni plugin not initialized` | The CNI pod on that node, and its config in `/etc/cni/net.d` |
+
+For a new node that never became ready, the CNI row is the first one to check.
+
+**What about a full disk?** `DiskPressure` on its own doesn't make a node NotReady. The kubelet sets that condition and starts evicting pods, and the node stays Ready. NotReady comes later, if the disk fills completely and the runtime or kubelet can't write any more. So check the disk early, and don't assume the pressure flag explains the status:
+
+```bash
+df -h / /var/lib/containerd /var/lib/kubelet
+df -i /      # out of inodes looks just like out of space
+```
+
+## Branch B: Ready is Unknown
+
+The control plane waits about 50 seconds without a heartbeat (the default in current versions) before it marks the node `Unknown`. The last heartbeat is recorded in a lease:
+
+```bash
+kubectl get lease worker-3 -n kube-node-lease -o jsonpath='{.spec.renewTime}{"\n"}'
+```
+
+Now work from the outside in:
+
+1. **Is the machine running?** Check the cloud console or hypervisor. It may have been stopped, reclaimed as Spot or failed a health check.
+2. **Can you reach it?** If SSH or your session tool works, the machine is alive and the problem is the kubelet or its path to the API server.
+3. **Is the kubelet running?** `systemctl status kubelet`, then `journalctl -u kubelet --since "30 min ago"`.
+4. **Can it talk to the API server?** Look for connection timeouts, `x509` errors from an expired certificate, or `Unauthorized`.
+5. **Did it run out of memory?** `journalctl -k | grep -i "out of memory"`. A node with no memory reserved for the system can starve its own kubelet.
+
+## What happens to the pods meanwhile
+
+The node gets a taint, `node.kubernetes.io/not-ready` for `False` or `node.kubernetes.io/unreachable` for `Unknown`. Most pods tolerate these for 300 seconds by default, so for five minutes nothing moves. After that they're marked for deletion, and a Deployment creates replacements on other nodes.
+
+Two exceptions matter:
+
+- **StatefulSet pods** on an unreachable node stay in `Terminating`. The control plane can't confirm they've stopped, so it won't start a second copy that might write to the same volume. If you're certain the machine is off, you can add the `node.kubernetes.io/out-of-service` taint to release them. Never do that while it might still be running.
+- **DaemonSet pods** tolerate both taints and stay where they are.
+
+## Fixing it
+
+For a cloud node in an autoscaled group, replacing it is often right, after you've saved the kubelet log and the node's description. If the same cause will hit the next node, such as logs filling the root disk, a replacement only buys time. Set container log rotation, reserve memory for the system, and alert on disk usage before the kubelet has to react.
 
 ## Why interviewers ask this
 
-They are not testing whether you memorized the word `NotReady`. They are testing whether you have an actual debugging sequence: conditions first, logs second, resource exhaustion third, instead of guessing or immediately cordoning and replacing the node. Knowing that a full disk can take a node NotReady, and checking for it early, signals you have actually operated clusters, not just read the docs.
+They're watching the order you do things in. Reading the condition first shows that you let the system tell you where to look.
 
 ## Follow-ups to expect
 
-**How would you confirm it's disk pressure before digging further?** Check the node conditions for a `DiskPressure` flag in `kubectl describe node`, and confirm directly with `df -h` on the node if you have access.
+**Are the containers on a NotReady node still running?** Often, yes. If only the kubelet or the network path failed, they keep running, though Services stop sending them traffic once their endpoints are marked not ready.
 
-**How do you prevent this from recurring?** Put log rotation in place, keep container and kubelet logs off the root partition where possible, and ship logs out to aggregation quickly so they do not pile up locally.
+**Should you drain it?** Cordon it so nothing new lands there. A drain needs a working kubelet to finish, so on an `Unknown` node it will hang.
 
-**What other conditions besides DiskPressure would you look for?** MemoryPressure and PIDPressure cover resource exhaustion, and NetworkUnavailable points you toward a networking problem instead of a resource one.
+**The whole cluster went NotReady at once. Where do you look?** At what the nodes share: the API server's address, DNS, a firewall change, an expired certificate or a CNI upgrade.
 
 ## The common wrong answer
 
-Candidates often jump straight to "I'd restart the kubelet" or "I'd cordon and drain the node and move on," skipping the diagnostic step entirely. That answer might resolve the symptom temporarily, but it tells the interviewer you treat NotReady as something to clear rather than something to understand, and you'll likely see the same node go NotReady again a few hours later for the same unaddressed reason.
+"I'd restart the kubelet." Sometimes it works, and that's the problem. You've cleared the symptom, lost the moment to see the cause, and it'll be back tonight.

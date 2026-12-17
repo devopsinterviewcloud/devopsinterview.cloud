@@ -9,7 +9,7 @@ import { bookStyle } from '@/lib/book-style'
 const PATH = '/ai-infrastructure-interview-questions'
 
 export const metadata: Metadata = createPageMetadata({
-  title: 'AI Infrastructure & MLOps Interview Questions',
+  title: 'AI Infrastructure Interview Practice: Six Scenarios',
   description:
     'Six AI infrastructure and MLOps interview questions with senior-level answers: GPUs on Kubernetes, LLM inference scaling, cost, monitoring and model rollout.',
   path: PATH,

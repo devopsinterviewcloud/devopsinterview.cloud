@@ -1,11 +1,14 @@
 ---
-title: 20 Terraform Interview Questions from Real Senior DevOps Interviews
-description: Terraform and OpenTofu interview questions that actually get asked in 2026: state internals, locking, drift, modules, import, and the follow-ups that expose shallow answers.
+title: 20 Terraform Interview Questions and Answers
+description: 20 Terraform and OpenTofu interview questions with answers and follow-ups: state, locking, drift, modules, import, CI/CD, and what to say about OpenTofu.
 date: 2026-07-16
+updated: 2026-12-17
 keywords: terraform interview questions, terraform interview questions and answers, opentofu interview, iac interview questions, devops interview
 ---
 
-Terraform interviews have a distinctive shape: almost every hard question is secretly a question about **state**. Providers, modules and HCL syntax are easy to learn on the job; what interviewers probe is whether you understand what Terraform believes about the world, where that belief lives, and what happens when it diverges from reality. Here are the questions that come up in real senior screens, with the answers that survive follow-ups.
+Terraform interviews have a distinctive shape: almost every hard question is secretly a question about **state**. Providers, modules and HCL syntax are easy to learn on the job; what interviewers probe is whether you understand what Terraform believes about the world, where that belief lives, and what happens when it diverges from reality. Here are 20 questions for a senior screen, with answers that hold up when the interviewer keeps asking.
+
+Jump to: [state](#state-where-every-interview-goes-first), [modules and environments](#modules-structure-and-environments), [CI/CD and day-2 work](#execution-ci-cd-and-day-2-operations), [OpenTofu, testing and incidents](#the-2026-questions).
 
 ## State: where every interview goes first
 
@@ -15,7 +18,7 @@ State maps your configuration's resource addresses to real provider object IDs, 
 
 ### 2. Your team of six runs Terraform from laptops with local state. What goes wrong and how do you fix it?
 
-Everything: divergent copies of the truth, overwritten changes, secrets in state sitting unencrypted on six laptops, no locking, no history. The fix is a remote backend (S3 with DynamoDB locking, or Azure Storage with blob leases, or Terraform Cloud/HCP), encryption at rest, and CI as the only place `apply` runs. Mentioning "humans get plan, only the pipeline gets apply" is the sentence that marks you senior.
+Everything: divergent copies of the truth, overwritten changes, secrets in state sitting unencrypted on six laptops, no locking, no history. The fix is a remote backend (S3 with its native lock file, Azure Storage with blob leases, or HCP Terraform), encryption at rest, and CI as the only place `apply` runs. Mentioning "humans get plan, only the pipeline gets apply" is the sentence that marks you senior. If you bring up DynamoDB for S3 locking, call it the older method: `use_lockfile` replaced it and the DynamoDB arguments are deprecated. [S3 backend vs Terraform Cloud](/questions/terraform-state-backend-s3-vs-terraform-cloud) compares the options, and [Terraform state interview questions](/blog/terraform-state-interview-questions) goes much further into state.
 
 ### 3. What does state locking protect against, and what does it NOT protect against?
 
@@ -23,7 +26,7 @@ It prevents two concurrent operations from mutating the same state and corruptin
 
 ### 4. Someone deleted a resource in the console. What do plan and apply do now?
 
-Terraform refreshes state, notices the object is gone, and plans to recreate it (configuration still declares it). The reverse case is the better follow-up: someone *changed* an attribute in the console. Terraform plans to revert it back to the configuration. If the console change was correct, you update the configuration to match, and this is the moment to say the word **drift** and describe running scheduled `terraform plan -detailed-exitcode` in CI to detect it before it surprises anyone.
+Terraform refreshes state, notices the object is gone, and plans to recreate it (configuration still declares it). The reverse case is the better follow-up: someone *changed* an attribute in the console. Terraform plans to revert it back to the configuration. If the console change was correct, you update the configuration to match, and this is the moment to say the word **drift** and describe running scheduled `terraform plan -detailed-exitcode` in CI to detect it before it surprises anyone. Here's [one drift worked from detection to fix](/questions/detecting-infrastructure-drift-before-it-breaks-production).
 
 ### 5. How do you remove a resource from Terraform management without destroying it?
 
@@ -37,7 +40,7 @@ Every attribute of every resource, which includes database passwords, private ke
 
 ### 7. How do you structure Terraform for dev, staging and prod?
 
-There are two defensible answers and interviewers accept either if you defend it: separate root modules per environment composing shared child modules (maximum isolation, some duplication), or one root module with per-environment tfvars and separate state (less duplication, riskier blast radius). Workspaces alone as the environment mechanism is the answer that gets challenged: workspaces share the same backend and code path, which makes prod isolation weak.
+There are two defensible answers and interviewers accept either if you defend it: separate root modules per environment composing shared child modules (maximum isolation, some duplication), or one root module with per-environment tfvars and separate state (less duplication, riskier blast radius). Workspaces alone as the environment mechanism is the answer that gets challenged: workspaces share the same backend and code path, which makes prod isolation weak. For the version with many accounts, see [a Terraform monorepo for 20 AWS accounts](/blog/terraform-mono-repo-20-aws-accounts).
 
 ### 8. What makes a good module, and what is over-modularisation?
 
@@ -49,7 +52,7 @@ A good module wraps a real architectural decision (your org's notion of "a servi
 
 ### 10. count vs for_each: when does count hurt you?
 
-count identifies instances by index, so removing one element from the middle renumbers everything after it, and Terraform plans to destroy and recreate resources that did not logically change. for_each identifies by key, so removals are surgical. Rule of thumb worth saying out loud: count for "N identical things", for_each for "these named things".
+count identifies instances by index, so removing one element from the middle renumbers everything after it, and Terraform plans to destroy and recreate resources that did not logically change. for_each identifies by key, so removals are surgical. Rule of thumb worth saying out loud: count for "N identical things", for_each for "these named things". [for_each vs count](/questions/terraform-for-each-vs-count-stop-using-count) covers moving live resources from one to the other.
 
 ## Execution, CI/CD and day-2 operations
 
@@ -77,7 +80,7 @@ Pin versions explicitly, read the upgrade guide's breaking changes, upgrade in a
 
 ### 16. Terraform vs OpenTofu: what actually changed and what would you pick?
 
-Terraform moved to the BUSL licence in 2023; OpenTofu is the Linux Foundation fork that stayed MPL open source and now ships its own features (state encryption arrived there first). For most internal use the licence change has no practical effect, and the tools remain drop-in compatible for mainstream workflows. A grown-up answer names the real decision inputs: legal comfort with BUSL, appetite for community vs vendor governance, and which ecosystem your platform tooling targets.
+Terraform moved to the BUSL licence in 2023; OpenTofu is the Linux Foundation fork that stayed MPL open source and now ships its own features (state encryption arrived there first). For most internal use the licence change has no practical effect. Most existing configurations run on both, though each tool now has features the other lacks. A grown-up answer names the real decision inputs: legal comfort with BUSL, appetite for community vs vendor governance, and which ecosystem your platform tooling targets. [OpenTofu vs Terraform](/questions/opentofu-vs-terraform-should-you-switch) works through three example teams.
 
 ### 17. Terraform vs Ansible: why both?
 

@@ -1,4 +1,5 @@
 import { getAllPosts } from '@/lib/blog'
+import { getAllTopics, topicHref } from '@/lib/topics'
 
 export const dynamic = 'force-static'
 
@@ -33,6 +34,12 @@ export function GET() {
 ## Blog (free interview prep articles)
 
 ${posts.map((p) => `- [${p.title}](${SITE}/blog/${p.slug}): ${p.description.slice(0, 180)}`).join('\n')}
+
+## Free practice
+
+- [All DevOps interview questions](${SITE}/questions): short answered questions by topic, with follow-ups and common wrong answers
+${getAllTopics().map((t) => `- [${t.title}](${SITE}${topicHref(t.category)}): ${t.description}`).join('\n')}
+- [Token cost incident lab](${SITE}/labs/token-cost): a free browser lab where the LLM bill goes up while traffic stays flat
 
 ## Key pages
 

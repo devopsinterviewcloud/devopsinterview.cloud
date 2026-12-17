@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import TrackedLink from '@/components/TrackedLink'
-import { createPageMetadata, siteConfig } from '@/config/site'
+import { createPageMetadata, siteConfig, truncateMetadataText } from '@/config/site'
 import { getContents, getEbook, singleBooks, SAMPLE_PDF, SAMPLE_PDF_QUESTIONS } from '@/lib/catalog'
 import { bookStyle } from '@/lib/book-style'
 import BookCallout from '@/components/BookCallout'
@@ -16,6 +16,15 @@ const sectionHeading = 'display-3 border-t-2 border-ink pt-3.5'
 // answer, the follow-ups and the recall hook are the book's own text.
 export const dynamicParams = false
 
+// Named for the sample question itself, so the page doesn't compete with the book's own page.
+const seoTitles: Record<string, string> = {
+  'cloud-interview-mastery': 'Hybrid vs Multi-Cloud: Cloud Interview Sample',
+  'container-orchestration-journey': 'Kubernetes Canary Traffic Splitting: Interview Sample',
+  'infrastructure-automation-mastery': 'Terraform State at Scale: Interview Sample',
+  'modern-cicd-gitops': 'CI/CD Pipeline Gates: Interview Sample',
+  'senior-devops-handbook': 'OpenTelemetry Instrumentation: SRE Interview Sample',
+}
+
 export function generateStaticParams() {
   return singleBooks.filter((b) => getContents(b.slug)).map((b) => ({ slug: b.slug }))
 }
@@ -26,8 +35,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const contents = getContents(slug)
   if (!ebook || !contents) return {}
   return createPageMetadata({
-    title: `Sample question from ${ebook.title} | DevOpsInterview.Cloud`,
-    description: `Read one complete interview question from ${ebook.title}: ${contents.excerpt.question}`,
+    title: seoTitles[slug] ?? truncateMetadataText(contents.excerpt.question, 60),
+    description: truncateMetadataText(`Free sample with a 30-second answer and follow-ups: ${contents.excerpt.question}`),
     path: `/samples/${slug}`,
     image: ebook.coverUrl,
     imageAlt: `Cover of ${ebook.title}`,

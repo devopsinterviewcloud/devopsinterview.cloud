@@ -198,6 +198,6 @@ Make it a routing change. If the previous version is still running, even with fe
 - How do you cut cold-start time for a model server?
 - How do you calculate cost per request, and how do you bring it down?
 
-For more practice, browse [all the DevOps interview ebooks](/ebooks).
+The free [token cost incident lab](/labs/token-cost/) lets you practise on a live case: an LLM bill that went up while traffic stayed flat.
 
 None of the books covers AI infrastructure end to end, but the [DevOps Interview Mastery bundle](/ebooks/complete-devops-mastery-bundle) covers the platform underneath it: five books and 252 senior-level questions with worked answers across cloud, Kubernetes, Terraform, CI/CD and SRE. Some are about AI and ML workloads: cutting AI/ML infrastructure costs without sacrificing training throughput or inference latency (Cloud Platforms), designing a custom Kubernetes scheduler for GPU ML workloads and building an MLOps platform on Kubernetes (Containers & Orchestration), and building a pipeline that trains, validates and ships a model (CI/CD & GitOps). Every purchase includes the free Interview-Day Playbook with a 7-day and 24-hour prep plan and a system-design walkthrough scaffold. If a full AI infrastructure book goes ahead, the [AI infrastructure interview questions page](/ai-infrastructure-interview-questions) is where to get the one email about it.

@@ -1,36 +1,97 @@
 ---
-title: GitHub Dependabot vs Renovate - Auto-Patch Compared
-description: Compare GitHub Dependabot and Renovate for auto-patching dependencies, and learn why scheduling and PR grouping matter more than tool choice.
+title: Renovate vs Dependabot: Grouping, Updates and CI
+description: Renovate vs Dependabot with a working config for each: group minor updates, keep majors separate, set a weekly schedule, and decide which one fits your repos.
 date: 2026-10-22
-keywords: devsecops, devops interview questions, dependabot vs renovate, dependabot vs renovate auto patch, github dependabot interview questions, renovate bot kubernetes
+updated: 2026-12-17
+keywords: renovate vs dependabot, dependabot vs renovate, dependabot grouping, renovate config example, dependabot groups, devsecops interview questions
 category: devsecops
 youtube: ztT7Xgk4Bhg
 ---
 
-Unpatched dependencies are a classic root cause behind production incidents, and interviewers like asking candidates to pick between Dependabot and Renovate because the real answer isn't really about the tool. It's about whether your team actually merges the patches it generates.
+On GitHub with a handful of repositories, start with Dependabot, because it's already there. Choose Renovate when you need the same rules across many repositories, finer control over grouping, or support for another Git host. Either one fails the same way: too many pull requests, and people stop reading them.
 
 ## The answer interviewers want
 
-Dependabot is built into GitHub. Security updates are a settings toggle and version updates need only a short `dependabot.yml`, so you can have it running in about five minutes. The catch: by default it opens one pull request per dependency, per ecosystem. It can group updates through `groups` in `dependabot.yml`, but left at the default, twenty services can mean a hundred PRs a week. At that volume, engineers stop reading them and start ignoring them, which defeats the entire point of automated patching.
+Both open pull requests when a dependency has a newer version. What matters is how many they open, how they're grouped, and whether your tests are good enough to trust the result.
 
-Renovate takes grouping further. It gives you much finer control over how updates are grouped, so you can patch all your AWS SDKs into a single PR instead of one per package, while keeping major version bumps separate since those need more careful review. Configuration is steeper than Dependabot's out-of-the-box setup, but because the PR volume is manageable, engineers actually merge what it opens.
+So the answer starts with a policy, and the tool comes second. A sensible one: group minor and patch updates into one weekly pull request, keep major versions separate because they need a person, and let security fixes arrive whenever they're published.
 
-Whichever tool you pick, set a schedule for routine updates. Both support it, and security fixes still open right away by default. Batching routine updates to run once a week, say Monday morning only, turns a steady trickle of PRs into one weekly review. That single setting matters more than which tool's logo is on the PR.
+## The same policy in both tools
 
-So the honest answer isn't "Dependabot" or "Renovate." It's whichever one your team won't mute.
+**Dependabot**, in `.github/dependabot.yml`:
+
+```yaml
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+```
+
+Major updates aren't in the group, so each still gets its own pull request. Version updates are capped at five open pull requests per ecosystem entry unless you raise `open-pull-requests-limit`. Security updates are switched on separately, in the repository settings.
+
+**Renovate**, in `renovate.json`:
+
+```json
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "schedule": ["before 9am on monday"],
+  "packageRules": [
+    {
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "minor and patch"
+    },
+    {
+      "matchPackageNames": ["/^@aws-sdk//"],
+      "groupName": "aws sdk"
+    }
+  ]
+}
+```
+
+Later rules win, so the AWS packages get their own pull request here and everything else minor goes into the first group. Renovate keeps majors separate by default. On GitHub it can also raise fixes for known vulnerabilities outside the schedule, as long as Dependabot alerts are enabled and the app may read them.
+
+## Side by side
+
+| | Dependabot | Renovate |
+|---|---|---|
+| Where it runs | Built into GitHub | Hosted app, or self-hosted on GitHub, GitLab, Bitbucket, Azure DevOps and others |
+| Setup | Short YAML file per repository | JSON config, with more to learn |
+| Shared rules for many repositories | Copy the file to each one | Presets that every repository extends |
+| Grouping | By name pattern, dependency type or update type | The same, plus most other attributes |
+| Merging by itself | Needs a workflow or GitHub auto-merge | Built in with `automerge` |
+| Overview of what's waiting | The list of pull requests | A dashboard issue with pending and held updates |
+
+## The arithmetic that decides it
+
+Take 20 services with one npm project each. With defaults and no grouping, Dependabot can have five version updates open in each, which is 100 pull requests. At ten minutes each to read, test and merge, that's over 16 hours.
+
+Group minor and patch updates and it's closer to 20 pull requests plus the majors. That's a change of policy, and it works in either tool.
+
+## When to merge automatically
+
+Patch updates to development dependencies are the usual place to start, once the test suite would really catch a break. Add a waiting period of a few days for new releases, because most malicious packages are found and pulled quickly. Renovate calls this `minimumReleaseAge` and Dependabot calls it `cooldown`.
+
+Don't merge major versions automatically, or anything your tests never exercise.
 
 ## Why interviewers ask this
 
-This question tests whether a candidate understands that dependency scanning tools fail on adoption, not on feature gaps. Anyone can turn on a bot; the signal interviewers want is whether you think about PR volume, alert fatigue, and whether patches actually get merged, not just generated.
+They're listening for whether you've lived with one of these for a year. People who have talk about noise, grouping and merge rate. People who haven't compare feature lists.
 
 ## Follow-ups to expect
 
-**How would you configure grouping in Renovate?** Group related packages, like all AWS SDKs, into one PR for easier review, but keep major version upgrades split out separately since those carry more risk and need dedicated attention.
+**How would you know it's working?** Measure how old your open update pull requests are and how long a security fix takes to reach production. The number opened tells you nothing.
 
-**What happens when a team gets too many dependency PRs?** Engineers start ignoring them, which means security patches sit unmerged and the org quietly accumulates the same risk the tool was supposed to eliminate.
+**A grouped pull request fails CI. Now what?** Find the package that broke it, exclude it from the group or pin it, and let the rest through. This is the real cost of big groups, and a reason not to put everything into one.
 
-**Why does scheduling matter so much?** Batching updates to a fixed window, like Monday mornings only, concentrates review into one sitting instead of a constant drip, which is often what stops people muting the bot.
+**Does this replace a vulnerability scanner?** No. It updates what your manifests declare. It doesn't look at operating system packages in your images. See [Trivy vs Grype vs Snyk](/questions/trivy-vs-grype-vs-snyk-which-scanner-wins).
 
 ## The common wrong answer
 
-Most candidates answer this as a feature comparison: Dependabot is native and free, Renovate is more flexible, pick based on your stack. That misses the actual failure mode. A tool that generates a hundred unread PRs a week isn't protecting production, it's just adding noise that trains engineers to ignore security alerts altogether. The stronger answer treats merge rate and schedule configuration as the real metric, not which tool is technically more capable.
+"Renovate, because it's more configurable." That's a reason to consider it. If nobody merges what it opens, the best-configured bot in the company has patched nothing.

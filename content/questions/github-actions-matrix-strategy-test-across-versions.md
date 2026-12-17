@@ -1,41 +1,116 @@
 ---
-title: GitHub Actions Matrix Strategy - Test Across Versions
-description: How GitHub Actions matrix strategy parallelizes CI testing across Node versions and OSes, and how interviewers probe this in DevOps interviews.
+title: GitHub Actions Matrix Strategy: A Worked YAML Example
+description: One GitHub Actions matrix, expanded job by job: how os and node values multiply, what exclude and include do, and why fail-fast can hide the real failure.
 date: 2026-10-22
-keywords: cicd, devops interview questions, github actions matrix strategy, github actions matrix build tutorial, cicd interview questions github actions, github actions parallel testing
+updated: 2026-12-17
+keywords: github actions matrix, github actions matrix strategy, github actions matrix include exclude, github actions fail-fast, github actions matrix example, cicd interview questions
 category: cicd
 ---
 
-A CI pipeline that tests three Node versions sequentially can take 45 minutes when it should take a fraction of that. Interviewers bring up GitHub Actions matrix strategy because it's a quick way to check if you actually optimize build times or just let pipelines run slow.
+A matrix runs one job definition once for each combination of values you list, in parallel. Most confusion is about what `include` and `exclude` do to those combinations, so here's a complete workflow and the exact jobs it creates.
 
 ## The answer interviewers want
 
-Matrix strategy runs the same job across different combinations of variables in parallel instead of sequentially. If you're testing Node 16, 18, and 20 one after another, that's three full job runs stacked up. With a matrix, all three run at the same time on separate runners.
+You define variables under `strategy.matrix`, and GitHub Actions creates a job for every combination. `exclude` removes combinations. `include` either adds fields to an existing combination or adds a new one. Jobs run at the same time on separate runners, so you wait for the slowest one instead of the total.
 
-In your workflow YAML, you define a matrix under `strategy` with a `node-version` array, something like:
+Then mention the default that catches people: `fail-fast` is on, so one failing job cancels the rest.
+
+## A complete workflow
 
 ```yaml
-strategy:
-  matrix:
-    node-version: [16, 18, 20]
+name: test
+on: [pull_request]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [24, 26]
+        exclude:
+          - os: windows-latest
+            node: 24
+        include:
+          - os: ubuntu-latest
+            node: 26
+            coverage: true
+          - os: macos-latest
+            node: 26
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - if: ${{ matrix.coverage }}
+        run: npm run coverage
 ```
 
-GitHub Actions automatically spins up a separate runner for each value in that array. You can extend this beyond language versions. Add an `os` array with values like `ubuntu-latest` and `windows-latest`, set `runs-on: ${{ matrix.os }}` to get cross-platform testing, and the matrix expands to cover every combination of the two dimensions.
+## The jobs it creates
 
-Two details matter here that people skip. First, set `fail-fast: false`. By default, GitHub Actions cancels all other matrix jobs the moment one of them fails, which defeats the purpose if you want to see results across every version. Second, use `exclude` to remove specific combinations that don't make sense for your project, for example if a given Node version doesn't need to be tested on Windows at all.
+| Combination | Result | Why |
+|---|---|---|
+| ubuntu, 24 | Runs | From the matrix |
+| ubuntu, 26 | Runs, with coverage | From the matrix, and the first `include` adds `coverage: true` |
+| windows, 24 | Doesn't run | Removed by `exclude` |
+| windows, 26 | Runs | From the matrix |
+| macos, 26 | Runs | Added by the second `include` |
+
+Two values times two values gives four combinations. Take one away, add one, and you have four jobs.
+
+The rule for `include`: if an entry fits an existing combination without changing any of its original values, its extra fields are added there. If it doesn't fit any, it becomes a new job. That's why the first entry didn't create a duplicate and the second created a macOS job.
+
+## Time and cost
+
+If each job takes about six minutes, running four in sequence takes 24. In parallel you wait about six, if enough runners are free. You still use all 24 runner minutes. On private repositories Windows and macOS minutes cost more than Linux ones, so test every version on Linux and only the newest on the others, as this workflow does.
+
+## Settings worth knowing
+
+**`fail-fast: false`** lets every job finish. With the default, a flaky Windows test can cancel the Linux job that would have shown you the real bug. Leave the default on when you only need to know whether everything passed and want to save minutes.
+
+**`max-parallel`** limits how many run at once, for example when they share a test database.
+
+**One required check.** Each matrix job has its own check name, such as `test (ubuntu-latest, 24)`. If branch protection lists those names, changing the matrix breaks it. Add one job that depends on all of them and require only that:
+
+```yaml
+  tests-passed:
+    if: ${{ always() }}
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.test.result }}" = "success"
+```
+
+The `always()` matters. Without it, this job is skipped when a test fails, and GitHub counts a skipped required check as passing.
+
+## A matrix built at run time
+
+The list can come from an earlier job, which is useful in a monorepo where you only test the packages that changed:
+
+```yaml
+    strategy:
+      matrix:
+        package: ${{ fromJSON(needs.detect.outputs.packages) }}
+```
+
+Guard against an empty list with an `if`, because a matrix with no values is an error. A matrix can also create at most 256 jobs per workflow run.
 
 ## Why interviewers ask this
 
-This question separates people who've only run single-job pipelines from people who've actually had to speed up a slow CI setup under pressure. It's also a proxy for whether you think about pipeline cost and signal quality, not just getting tests to pass eventually.
+It's a small feature that shows whether you've run CI for a real project. The syntax is in the docs. Knowing about cancelled jobs, minute costs and required checks comes from having been bitten.
 
 ## Follow-ups to expect
 
-**What happens if you don't set `fail-fast: false`?** By default, the first failing combination cancels every other job in the matrix, so you lose visibility into whether the failure is version-specific or a real cross-cutting bug.
+**How do you let one combination fail without failing the run?** Set `continue-on-error: ${{ matrix.experimental || false }}` and add `experimental: true` to that entry with `include`. It's useful for testing against a prerelease version.
 
-**How do you handle a combination that doesn't apply to your project?** Use `exclude` in the matrix definition to drop that specific combination rather than letting it run and fail or skip unnecessarily.
+**How do you avoid repeating this in 30 repositories?** Put the job in a [reusable workflow](/questions/github-actions-reusable-workflows-explained) and pass the versions as inputs.
 
-**How does adding an `os` array change the matrix?** It multiplies out every OS value against every existing dimension like `node-version`, so you get a runner for each full combination, which is also why unnecessary combinations should be excluded to control runner count.
+**Would you use a matrix for deployments?** For several regions, sometimes. Set `max-parallel: 1` and keep `fail-fast` on, so a bad release stops at the first region.
 
 ## The common wrong answer
 
-Most candidates describe the matrix as just "a way to run tests on multiple versions" without mentioning that it parallelizes them, and that's the whole point interviewers are listening for. The other common gap is not knowing about `fail-fast: false`. Candidates who've only read the docs once tend to assume the matrix always runs every job to completion, and get caught off guard when asked why their pipeline stopped reporting results for some versions after one failed.
+"It lets you test several versions." True, and it leaves out everything that affects your day: they run in parallel, one failure cancels the rest by default, and every extra value multiplies the bill.

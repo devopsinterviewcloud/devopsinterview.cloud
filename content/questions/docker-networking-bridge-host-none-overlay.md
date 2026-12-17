@@ -1,26 +1,26 @@
 ---
-title: Docker Networking - Bridge Host None Overlay
-description: Docker networking modes explained: bridge, host, none, and overlay, when to use each, and what interviewers listen for in your answer.
+title: Docker Network Modes: Bridge, Host, None, Overlay
+description: What each Docker network mode does, why -p does nothing in host mode, why names don't resolve on the default bridge, and which mode to choose.
 date: 2026-10-22
-updated: 2026-11-20
-keywords: docker, devops interview questions, docker networking modes, docker bridge vs host network, docker overlay network explained, docker interview questions
+updated: 2026-12-17
+keywords: docker network modes, docker bridge vs host, docker networking modes, docker overlay network, docker network host port mapping, docker interview questions
 category: docker
 youtube: 9hfSLPZY8QI
 ---
 
-A question that sounds simple until you're asked why you'd pick one mode over another in production. Most engineers can name the four Docker networking modes but can't explain the tradeoffs, which is exactly what this question is designed to expose.
+Use a bridge network you created yourself unless you have a reason not to. Host mode is for measured network bottlenecks and monitoring agents, none is for jobs that must not touch the network, and overlay connects containers on different hosts. The modes are easy to list. What gets asked is what breaks in each one.
 
 ## The answer interviewers want
 
-Docker has more drivers than these (macvlan and ipvlan, for example), but these four are the core ones, and each trades isolation for performance differently.
+**Bridge** is the default. Each container gets its own network namespace, a virtual interface and a private IP. Traffic leaves the host through NAT, and you publish ports with `-p`.
 
-**Bridge** is the default. It gives you network namespace isolation, each container gets its own virtual interface and IP, and Docker handles the NAT and port mapping for you. This is what you get if you don't specify `--network` at all, and it's the right default for most single-host setups.
+**Host** skips the separate namespace. The container uses the host's network stack directly, so there's no NAT and no port mapping. You gain a little performance and lose isolation. Two containers can't both listen on port 80.
 
-**Host** mode skips the network namespace entirely. The container shares the host's network stack directly, so there's no NAT overhead and no port mapping layer in between. You get native network performance, but you lose the isolation bridge mode gives you, and you lose portability since the container is now tied to whatever ports and interfaces exist on that specific host. Use it sparingly, and only when you've actually measured a networking bottleneck that justifies the tradeoff.
+**None** gives the container a loopback interface and nothing else.
 
-**None** removes networking entirely. The container gets a loopback interface and nothing else. This is for workloads that genuinely don't need network access, or where you're attaching custom networking outside Docker's normal path.
+**Overlay** puts containers on several Docker hosts onto one network. It's what Swarm services use.
 
-**Overlay** connects containers across multiple Docker hosts, not just within one. It's what Swarm uses so containers on different physical or virtual machines can talk to each other as if they were on the same network. Without it, containers on different hosts can only reach each other through published ports on the host IPs, or networking you set up yourself.
+Docker also has macvlan and ipvlan, which put containers directly on your physical network. They come up less often.
 
 ## Side by side
 
@@ -32,9 +32,18 @@ Docker has more drivers than these (macvlan and ipvlan, for example), but these 
 | DNS by container name | Only on user-defined bridge networks | Not applicable | Not applicable | Yes, by service name |
 | Typical use | Most single-host apps | Measured network bottlenecks, host monitoring agents | Jobs that must not touch the network | Swarm services across hosts |
 
-## The default bridge trap
+## Trap 1: `-p` does nothing in host mode
 
-The row people miss is DNS. Containers on the default `bridge` network can't find each other by name, while containers on a network you create can. Docker Compose creates one for each project, which is why names work there and then fail when someone runs the same containers by hand:
+```bash
+docker run -d --network host -p 8080:80 nginx
+# WARNING: Published ports are discarded when using host network mode
+```
+
+The container starts. `curl localhost:8080` fails, because nothing is listening there. `curl localhost:80` works, because nginx bound port 80 on the host itself. In a pipeline log that warning is easy to miss, and the container looks dead when it's fine.
+
+## Trap 2: names don't resolve on the default bridge
+
+Containers on the default `bridge` network can't find each other by name. Containers on a network you create can. Docker Compose creates one for each project, which is why names work there and then fail when someone runs the same containers by hand:
 
 ```bash
 docker network create app-net
@@ -48,22 +57,26 @@ docker run --rm postgres:16 pg_isready -h db
 # db:5432 - no response   (default bridge: the name doesn't resolve)
 ```
 
-One more production gotcha: a published port like `-p 8080:80` listens on every interface, and Docker's own firewall rules can bypass UFW, so the port can be reachable from outside even when UFW says it's closed. Bind to localhost with `-p 127.0.0.1:8080:80` when only a local reverse proxy needs it. With Docker's default iptables backend, put your own filtering rules in the `DOCKER-USER` chain.
+## Trap 3: published ports can bypass your firewall
 
-[Docker bridge vs host vs none](/questions/docker-bridge-vs-host-vs-none-3-network-modes) goes deeper on the single-host modes, and [container can't reach the host](/questions/docker-networking-issues-container-can-t-reach-host) covers the most common debugging case.
+`-p 8080:80` listens on every interface, and Docker's own firewall rules can bypass UFW, so the port can be reachable from outside even when UFW says it's closed. Bind to localhost with `-p 127.0.0.1:8080:80` when only a local reverse proxy needs it. With Docker's default iptables backend, put your own filtering rules in the `DOCKER-USER` chain.
+
+If the problem is the other direction, a container that can't reach something on its host, see [container can't reach the host](/questions/docker-networking-issues-container-can-t-reach-host).
 
 ## Why interviewers ask this
 
-This question separates people who memorized a list from people who've actually had to debug a networking issue in production. Interviewers want to hear you reason about tradeoffs, isolation versus performance versus portability, rather than just recite definitions. It also signals whether you understand when host mode's performance gain is worth sacrificing portability for.
+Reciting four names takes a minute of study. Explaining why a container in host mode ignores its port flag means you understand that the port mapping was NAT all along, and that host mode has none.
 
 ## Follow-ups to expect
 
-**When would you actually use host mode in production?** When you've measured real latency or throughput overhead from bridge mode's NAT layer, typically for high-throughput proxies or network-intensive services, and you've accepted the portability cost.
+**When would you actually use host mode in production?** When you've measured overhead from NAT on a busy proxy, or for an agent that has to see the host's own interfaces. You accept port conflicts and less isolation in return.
 
-**How does overlay networking relate to Swarm or Kubernetes?** Overlay is what gives Swarm services one shared network across hosts; Kubernetes uses its own CNI-based networking model but solves a similar cross-host problem.
+**Is there a security cost to host mode?** Yes. A compromised container can reach services listening only on the host's localhost, which bridge mode keeps out of reach.
 
-**What's the security implication of host mode?** It removes network namespace isolation, so a compromised container has direct access to the host's network interfaces, which is a meaningfully larger blast radius than bridge mode.
+**How does this relate to Kubernetes?** Kubernetes doesn't use these modes. Each pod gets an IP from a CNI plugin, which solves the same cross-host problem as overlay in its own way. The nearest equivalent to host mode is `hostNetwork: true` on a pod.
+
+**When does none make sense?** A job that reads a mounted file, transforms it and writes the result. If it's ever compromised, it has no way to send data out over the network.
 
 ## The common wrong answer
 
-Candidates usually list all four modes correctly but stop there, treating it as a vocabulary question. The weak answer never mentions that host mode breaks portability, or that overlay is the one that gives containers a shared network across hosts. Interviewers notice when someone can define the terms but can't say why you'd pick one over another on a real system.
+Listing all four correctly and stopping there, or saying "host is faster" without saying what was removed to make it faster. Follow that with "so what happens to `-p`?" and a memorised answer runs out.

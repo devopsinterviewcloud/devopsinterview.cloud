@@ -5,8 +5,9 @@
  */
 import fs from 'fs'
 import path from 'path'
-import { marked } from 'marked'
 import { getEbook, BUNDLE_SLUG, type CatalogEbook } from '@/lib/catalog'
+import { renderMarkdown } from '@/lib/markdown'
+import { closest } from '@/lib/related'
 
 const QUESTIONS_DIR = path.join(process.cwd(), 'content', 'questions')
 
@@ -112,7 +113,7 @@ function loadQuestion(file: string): Question {
     category: fm.category ?? 'scenario',
     youtubeId: fm.youtube ?? null,
     readingMinutes: Math.max(1, Math.round(words / 220)),
-    html: marked.parse(body, { async: false }) as string,
+    html: renderMarkdown(body),
   }
 }
 
@@ -132,8 +133,37 @@ export function getQuestion(slug: string): Question | null {
   return loadQuestion(`${slug}.md`)
 }
 
-export function relatedQuestions(q: Question, limit = 4): Question[] {
-  return getAllQuestions()
-    .filter((o) => o.category === q.category && o.slug !== q.slug)
-    .slice(0, limit)
+const CLOSEST = 3
+const FILL = 2
+
+/**
+ * Three closest pages by topic, then two from the same category (or the next
+ * closest, where the category is small) that have the fewest links so far, so
+ * every page gets linked from somewhere other than the index.
+ */
+export function buildQuestionLinks(all: Question[]): Map<string, Question[]> {
+  const ordered = [...all].sort((a, b) => a.slug.localeCompare(b.slug))
+  const links = new Map(ordered.map((q) => [q.slug, closest(q, ordered, CLOSEST)]))
+  const incoming = new Map(ordered.map((q) => [q.slug, 0]))
+  const count = (q: Question) => incoming.set(q.slug, (incoming.get(q.slug) ?? 0) + 1)
+  for (const list of links.values()) list.forEach(count)
+  for (const q of ordered) {
+    const list = links.get(q.slug)!
+    const peers = ordered.filter((o) => o.category === q.category)
+    const pool = peers.length > CLOSEST + FILL ? peers : [...new Set([...peers, ...closest(q, ordered, 12)])]
+    const fill = pool
+      .filter((o) => o.slug !== q.slug && !list.includes(o))
+      .sort((a, b) => incoming.get(a.slug)! - incoming.get(b.slug)! || a.slug.localeCompare(b.slug))
+      .slice(0, FILL)
+    fill.forEach(count)
+    list.push(...fill)
+  }
+  return links
+}
+
+let questionLinks: Map<string, Question[]> | undefined
+
+export function relatedQuestions(q: Question): Question[] {
+  questionLinks ??= buildQuestionLinks(getAllQuestions())
+  return questionLinks.get(q.slug) ?? []
 }

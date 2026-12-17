@@ -1,38 +1,72 @@
 ---
-title: Why Your API Works in Postman But Breaks in the Browser
-description: Postman succeeds but the browser's fetch call fails with the same API. Here's the CORS explanation interviewers expect, in plain terms.
+title: API Works in Postman but Not the Browser: How to Debug
+description: An API call succeeds in Postman and fails in the browser. Use the Network tab to tell CORS from cookies, mixed content, certificates and proxies, then fix it.
 date: 2026-10-22
-keywords: networking, devops interview questions, api works in postman but not browser, cors error explained, postman vs browser api, cors preflight request
+updated: 2026-12-17
+keywords: api works in postman but not in browser, postman works browser cors error, fetch failed postman works, debug cors error, browser only api failure
 category: networking
 youtube: _5RsbxbLOS4
 ---
 
-A candidate says the API works fine in Postman, so the backend must be fine, and the browser must be broken somehow. That's the wrong instinct, and interviewers bring this up specifically because it separates people who understand CORS from people who've only ever fixed it by pasting a Stack Overflow header into their server config.
+Postman sends the request and shows you the answer. A browser applies security rules before and after the request, so the same call can fail there with a healthy API behind it. CORS is the usual reason, but not the only one, and the Network tab tells you which it is in about a minute.
 
 ## The answer interviewers want
 
-Postman and the browser are not equivalent clients. The Postman desktop app isn't a browser, so it skips CORS entirely. It sends no `Origin` header unless you add one and runs no preflight check. Browsers are the ones enforcing that policy, which is why a `fetch()` call from your frontend just dies with a CORS error while the exact same request succeeds in Postman.
+Open the browser's developer tools, reproduce the failure, and look at the request before you change anything on the server. The question to answer is how far it got: never sent, stopped at the preflight, or answered and then hidden from your code.
 
-The fix lives on the server, not the client. You need to:
+## What the Network tab is telling you
 
-- Return proper `Access-Control-Allow-Origin` headers
-- Handle the `OPTIONS` preflight request correctly
-- Whitelist your actual frontend domain instead of guessing
+| What you see | Likely cause | Where to fix it |
+|---|---|---|
+| An `OPTIONS` request that failed, and no real request after it | The CORS preflight was refused | The server or the proxy in front of it |
+| The real request returns 200, but the console shows a CORS error | The response has no matching `Access-Control-Allow-Origin` | The server |
+| A 401, and no cookie was sent | Cookie rules: `SameSite`, `Secure`, or `credentials` not set in `fetch` | The cookie's settings and the frontend |
+| Blocked as "mixed content" | An `https` page calling an `http` API | Serve the API over HTTPS |
+| A certificate error | A self-signed certificate. Postman may have verification switched off | The certificate |
+| `blocked:csp` | The page's Content Security Policy | The `connect-src` directive |
+| `ERR_BLOCKED_BY_CLIENT` | An ad blocker or extension | Try a clean browser profile |
+| A 502 or 504 with a CORS error in the console | The proxy's error page has no CORS headers | The outage. CORS is a side effect |
 
-There's a trap most people don't know about until it bites them: a wildcard origin (`*`) doesn't work for credentialed requests. If the frontend sends cookies (`credentials: 'include'`), the server must echo the exact origin and send `Access-Control-Allow-Credentials: true`; with `*`, the browser blocks the response. So the API wasn't broken, and Postman wasn't lying to you. The browser was simply enforcing rules that Postman never checks in the first place.
+The last row wastes the most time. The console says CORS, so people edit CORS settings, while the API is simply down.
+
+## Reproduce it without a browser
+
+Postman's desktop app doesn't run a preflight, so it can't show you this failure. `curl` can send one by hand:
+
+```bash
+curl -i -X OPTIONS https://api.example.com/orders \
+  -H 'Origin: https://app.example.com' \
+  -H 'Access-Control-Request-Method: POST' \
+  -H 'Access-Control-Request-Headers: content-type'
+```
+
+A healthy answer is a 2xx status that names your origin, method and header:
+
+```text
+HTTP/2 204
+access-control-allow-origin: https://app.example.com
+access-control-allow-methods: GET, POST
+access-control-allow-headers: content-type
+```
+
+If you get a 401, your authentication runs before your CORS handling. Browsers don't send credentials on a preflight, so `OPTIONS` has to be answered before the login check. If you get a redirect to a login page or from `http` to `https`, that fails too, because a preflight can't follow redirects.
+
+Once you know it's a header problem, [CORS errors explained](/questions/cors-errors-why-your-api-calls-fail) covers which header does what, and why `*` stops working when cookies are involved.
 
 ## Why interviewers ask this
 
-This question checks whether a candidate understands that CORS is a browser-enforced security boundary, not a server bug. It also surfaces whether they know a CORS failure comes in two forms: a failed preflight, where the real request never goes out, and a request that reaches the server fine but gets its response blocked by the browser. Someone who jumps straight to blaming the backend hasn't internalized where the enforcement actually happens.
+"It works in Postman" is a real message from a real colleague, probably this week. They want to see if you'd ask for the Network tab or start restarting the backend.
 
 ## Follow-ups to expect
 
-**Why does the preflight OPTIONS request happen at all?** The browser sends it ahead of the real request to ask the server which origins, methods, and headers are allowed, and only proceeds if the server responds correctly.
+**Does a CORS error mean the request didn't reach the server?** Not always. If a preflight fails, the real request is never sent. If no preflight was needed, the server received it and may have acted on it, and only the response was hidden. So a "failed" form post can still have created an order.
 
-**What happens if you set `Access-Control-Allow-Origin: *` with credentials enabled?** The browser blocks the response and logs a CORS error; your `fetch()` just sees a network error. Credentialed requests (`credentials: 'include'`) can't use a wildcard, so you have to whitelist the specific frontend domain instead.
+**Why not turn the check off in the browser?** It helps you confirm the cause on your own machine. Your users will still have it on.
 
-**Why does the request succeed in Postman but not in the browser?** The Postman desktop app doesn't implement CORS at all. No `Origin` header unless you add one, no preflight, no enforcement, so it can't reproduce a CORS failure even if one exists.
+**It works on localhost but not in production. Why?** Often the allowed origins list has `http://localhost:3000` and not the production domain, or production sits behind a proxy that answers `OPTIONS` itself.
+
+**Would a server-side proxy avoid it?** Yes. If the frontend calls its own origin and that server calls the API, the browser never makes a cross-origin request. It's a legitimate design, as long as you don't build an open proxy.
 
 ## The common wrong answer
 
-Most candidates treat this as a backend logic bug and start describing things like checking database connections, server logs, or route handlers. That misses the point entirely. The backend code may be completely correct; the failure is about missing or misconfigured CORS headers, and about a browser security mechanism that tools like Postman simply don't exercise.
+"The backend is fine, so it must be the browser's fault." Both are doing their jobs. The server hasn't said that this site may read its responses, and the browser is respecting that.

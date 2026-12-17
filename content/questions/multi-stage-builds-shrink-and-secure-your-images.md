@@ -1,46 +1,90 @@
 ---
-title: Multi-Stage Builds - Shrink and Secure Your Images
-description: A 2GB Docker image is a common interview prompt. Learn how multi-stage builds cut image size and remove build tools from production.
+title: Multi-Stage Docker Builds: Smaller, Safer Images
+description: One Go service measured before and after a multi-stage build, 995 MB to 5.86 MB, plus what scratch leaves out and how to choose the runtime image.
 date: 2026-10-22
-keywords: docker, devops interview questions, multi stage docker builds, docker multi stage build tutorial, docker image optimization interview, docker build best practices
+updated: 2026-12-17
+keywords: docker multi-stage build, multi-stage docker builds, reduce docker image size, docker from scratch image, dockerfile best practices, docker interview questions
 category: docker
 youtube: L0uRVOFqREA
 ---
 
-A bloated, slow-to-deploy Docker image full of unpatched build tools is one of the most common prompts interviewers reach for, because it tests whether you actually understand how images get built, not just whether you can write a Dockerfile that works.
+A multi-stage build compiles your app in one image and ships it in another. The compiler, package manager and source stay behind. For the small Go service below, that took the image from 995 MB to 5.86 MB.
 
 ## The answer interviewers want
 
-The fix is multi-stage builds. You build your application in one stage that has all your tools installed, then copy just the compiled artifacts into a clean, minimal runtime image. The build stage never ships to production, only its output does.
+A Dockerfile can have more than one `FROM`. Each starts a new stage with its own filesystem. You build in a stage that has every tool you need, then start again from a small base and use `COPY --from` to bring over only the result. The last stage is the image you ship.
 
-A minimal example for a static frontend:
+Size is half of the reason. The other half is that build tools are software you'd otherwise have to patch in production. An image with no compiler, package manager or shell gives a scanner less to report and an attacker less to use.
+
+## A measured example
 
 ```dockerfile
-FROM node:24 AS builder
-WORKDIR /app
+FROM golang:1.27 AS build
+WORKDIR /src
+COPY go.mod ./
+RUN go mod download
 COPY . .
-RUN npm install && npm run build
+RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /app .
 
-FROM nginx:stable-alpine AS runtime
-COPY --from=builder /app/dist /usr/share/nginx/html
+FROM scratch
+COPY --from=build /app /app
+USER 65532:65532
+ENTRYPOINT ["/app"]
 ```
 
-The `AS builder` stage has Node, npm, and whatever compilers or dependencies you need to produce the build. The final `FROM nginx:stable-alpine AS runtime` stage starts clean with just NGINX and pulls in only the `dist` folder via `COPY --from=builder`. Everything else from the first stage, including the tools used to build it, gets discarded. A Node server app would use a slim Node image as its runtime stage instead.
+We built a hello-world HTTP server this way on 17 December 2026 and measured each stage:
 
-The part candidates often miss: this isn't just about image size. Build tools like `gcc` and `npm` simply aren't present in the production image anymore. That means fewer packages to patch, a smaller attack surface, and a security team that isn't flagging your image for compiler toolchains sitting in a runtime container that never needs them.
+| Image | Size |
+|---|---|
+| `golang:1.27` base | 904 MB |
+| Build stage, with source and build cache | 995 MB |
+| Final image from `scratch` | 5.86 MB |
+
+Your numbers will differ. An interpreted app shrinks much less, because the runtime has to ship too. (A project with dependencies also copies `go.sum` next to `go.mod`.)
+
+Two details do the work here. `CGO_ENABLED=0` makes a static binary, which matters because `scratch` has no C library to link against. Copying `go.mod` before the rest of the source keeps the dependency layer cached until your dependencies change.
+
+## What `scratch` leaves out
+
+`scratch` is an empty filesystem, so everything you forgot is missing:
+
+- **CA certificates.** The first HTTPS call fails with `certificate signed by unknown authority`.
+- **Time zone data.** `time.LoadLocation` fails unless you embed it.
+- **A shell.** `docker exec ... sh` won't work, so plan to debug with `docker debug`, an ephemeral container in Kubernetes, or a separate debug build.
+- **User names.** Use a numeric `USER`, as above.
+
+A distroless static image includes certificates, time zone data and a non-root user, and costs a couple of megabytes. For most services that's the better default. [Alpine vs distroless vs scratch](/questions/alpine-vs-distroless-vs-scratch-base-image-showdown) compares them in detail.
+
+## The same idea for a frontend
+
+```dockerfile
+FROM node:24 AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM nginx:stable-alpine
+COPY --from=build /app/dist /usr/share/nginx/html
+```
+
+Node and npm build the files, and nginx serves them. A Node server would use a slim Node image as its last stage instead, with only production dependencies installed.
 
 ## Why interviewers ask this
 
-This question separates people who've only ever written single-stage Dockerfiles from people who've had to actually ship and secure containers in production. It also tests whether you connect image size to real operational costs: slower deploys, slower autoscaling, and a bigger vulnerability surface for scanners to flag.
+Most people can write a Dockerfile that works. This shows whether you think about what's in the image after it works: how long a new node takes to pull it, and how many packages you're responsible for patching.
 
 ## Follow-ups to expect
 
-**"Why does image size matter beyond disk space?"** Smaller images pull faster, which matters for deploy speed and for autoscaling events where new nodes need the image fast.
+**Why not just delete the build tools in a later step?** The earlier layer still contains them, so the image doesn't get smaller. A new stage starts without those layers.
 
-**"What would a security scan flag in a single-stage image that it wouldn't in a multi-stage one?"** Known CVEs in build-time tools and dependencies like `gcc` and `npm`, packages that have no reason to be in a running production container, since they only exist to compile or install things during the build.
+**Is everything in the build stage private?** It isn't in the final image, but it can be in the build cache, and anyone who can pull a pushed cache can read it. Pass credentials with a [secret mount](/questions/docker-build-secrets-don-t-leak-credentials), not a build argument.
 
-**"Could you have more than two stages?"** Yes, the pattern extends to as many stages as needed, each one handling a distinct part of the build, with only the final stage being what actually ships.
+**How do you build only one stage?** `docker build --target build .` stops there, which is useful for running tests in CI with the full toolchain.
+
+**Does a smaller image mean fewer vulnerabilities?** Fewer packages usually means fewer findings. Your own dependencies come along in the binary, though, so keep scanning.
 
 ## The common wrong answer
 
-Most candidates jump straight to "use alpine" or "add a `.dockerignore`" and stop there, treating image bloat as purely a disk-space problem. That misses the real point: the issue is that build-only tools are sitting in a production image at all, which is a security and attack-surface problem, not just a size problem. Multi-stage builds address both at once, and interviewers are listening for whether you connect the two.
+"Use Alpine." A smaller base helps, but if the compiler is still in the image you've made a smaller version of the same problem.

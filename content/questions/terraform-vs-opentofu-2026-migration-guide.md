@@ -1,36 +1,83 @@
 ---
-title: Terraform vs OpenTofu - 2026 Migration Guide
-description: Why OpenTofu forked from Terraform, how the BSL license change triggered it, and what the migration path actually looks like in 2026.
+title: Migrate from Terraform to OpenTofu: Steps and Rollback
+description: Move a Terraform configuration to OpenTofu step by step: inventory, state backup, a no-change plan, the first apply, shared state order and how to roll back.
 date: 2026-10-22
-keywords: terraform, devops interview questions, terraform vs opentofu, opentofu migration guide 2026, terraform interview questions, opentofu vs terraform license
+updated: 2026-12-17
+keywords: migrate terraform to opentofu, terraform to opentofu migration, opentofu migration guide, opentofu rollback, terraform opentofu state compatibility, terraform interview questions
 category: terraform
 youtube: yU9TnBx4x5k
 ---
 
-Since Terraform's license change, licensing has become a fair interview topic, and OpenTofu is the usual way in. Interviewers don't care if you've run `tofu init` once. They care whether you understand the license dispute that created the fork in the first place.
+Moving one configuration from Terraform to OpenTofu takes a few commands. The work is in the order: back up state first, get a plan with no changes before you apply anything, and know how you'd go back.
+
+Whether you should move at all is a separate question, covered in [OpenTofu vs Terraform](/questions/opentofu-vs-terraform-should-you-switch).
 
 ## The answer interviewers want
 
-HashiCorp moved Terraform from the open MPL license to the BSL, the Business Source License, specifically to restrict competitors from building commercial products on top of Terraform's code. That move is the whole story. A group of companies and community contributors responded by forking the last MPL-licensed version of Terraform into OpenTofu, which then joined the Linux Foundation to keep it fully open source under community governance instead of a single vendor.
+Treat it like any other production change. Pick a low-risk configuration, pin both tool versions, back up state, run `tofu init` and `tofu plan`, and go ahead only if the plan shows what Terraform's plan showed. Then apply, make one small change to prove the whole path works, and move on to the next configuration. Configurations that read other configurations' state go first.
 
-The two projects share the same state format, but they're diverging fast as separate codebases with separate roadmaps.
+## Before you start
 
-Migration is deliberately low-friction: back up your state, swap the `terraform` binary for `tofu`, run `tofu init`, and OpenTofu reads your existing state with no conversion step. Then run `tofu plan` and expect no changes before you apply, because the first apply may update the state file format. Test the switch in a non-prod environment first and check your provider lock file (`.terraform.lock.hcl`), since provider resolution can behave slightly differently between the two tools.
+| Check | Why it matters |
+|---|---|
+| A clean `terraform plan` today | If Terraform already wants to change something, you can't tell its changes from OpenTofu's |
+| The Terraform version in use | Newer Terraform releases may have written state or use syntax that OpenTofu doesn't support |
+| `required_version` in the code | OpenTofu checks this constraint against its own version, so a tight pin can block `init` |
+| `terraform_remote_state` data sources | They set the order of the migration |
+| Every place that runs `terraform` | CI jobs, wrappers, pre-commit hooks, policy checks, people's laptops |
 
-What a lot of candidates miss: OpenTofu shipped state encryption and dynamic provider blocks before Terraform did. That's the detail that separates a surface-level answer from one that shows you actually track the ecosystem. OpenTofu isn't playing catch-up to Terraform anymore. On some features, it's ahead.
+## The migration, one configuration at a time
+
+**1. Freeze changes and back up.** Stop other applies on this configuration, commit the code including `.terraform.lock.hcl`, and save a copy of the state somewhere with the same access controls as the original. State often contains secrets.
+
+```bash
+terraform plan -detailed-exitcode   # exit code 0 means nothing to change
+terraform state pull > pre-tofu.tfstate
+```
+
+With an S3 backend, note the current object version as well, if the bucket is versioned.
+
+**2. Initialise and plan with OpenTofu.**
+
+```bash
+tofu init
+tofu plan
+```
+
+`tofu init` downloads providers from the OpenTofu registry, so expect `.terraform.lock.hcl` to change. Review that diff like any other. The plan should say there are no changes. If it doesn't, stop here. Nothing has been modified, and the difference is usually a provider version.
+
+**3. Apply, then prove it.** Run `tofu apply` even though there's nothing to change, so that state is written in OpenTofu's format if an update is needed. Then change something harmless, such as a tag, and take it through your normal review and pipeline.
+
+**4. Switch the pipeline and block the old path.** Change the CI job, then make sure nobody runs `terraform apply` on this state from a laptop out of habit.
+
+## Configurations that read each other's state
+
+Say `network` publishes a VPC ID, and `app` reads it with `terraform_remote_state`. Move `app` first. OpenTofu can read state that Terraform wrote, but Terraform isn't guaranteed to read state that OpenTofu wrote. If you moved `network` first, `app` could stop planning.
+
+So: readers first, the configurations they read from last.
+
+## Rolling back
+
+How easy it is depends on how far you got.
+
+- **Only `init` and `plan` were run.** Restore the lock file from Git, run `terraform init` and `terraform plan`, and carry on. State was never touched.
+- **You applied, but no infrastructure changed.** Run `terraform plan` first. If Terraform can't read the state, restore the backup with `terraform state push`. Terraform refuses a push when the remote state has a higher serial, so compare the two before you override that.
+- **You applied real changes.** The backup no longer describes what's running. Restoring it makes Terraform forget whatever was created since, so those resources have to be imported or removed by hand. After this point, fixing forward is usually safer.
+
+Two things make going back harder: turning on state encryption, and using syntax Terraform doesn't have. Leave both until you're sure you're staying.
 
 ## Why interviewers ask this
 
-This question filters for engineers who understand licensing as an operational risk, not just a legal footnote. A BSL change can affect your tooling roadmap, vendor contracts, and CI pipelines, so interviewers want to know you'd notice before it becomes a problem. It also tests whether you follow infrastructure tooling news at all, or just use whatever your team installed two years ago.
+They want a migration plan with a stop condition. Anyone can list the commands. Saying "a plan with any unexpected change means we don't apply", and knowing when the backup stops being useful, is what shows you've moved something that mattered.
 
 ## Follow-ups to expect
 
-**"What would make you choose OpenTofu over Terraform for a new project, or vice versa?"** Point to concrete feature differences, like OpenTofu's earlier state encryption and dynamic provider blocks, plus licensing and governance preferences, rather than a vague "open source is better" answer.
+**How would you do this across 50 configurations?** Build the dependency order from the `terraform_remote_state` references, start with a low-risk reader, and keep a list of which tool owns which state. Do it in batches, because a half-migrated estate is confusing to be on call for.
 
-**"What breaks if you migrate a large, multi-team Terraform setup to OpenTofu?"** OpenTofu reads Terraform state, but Terraform may not reliably read state OpenTofu wrote. So if configs read each other through `terraform_remote_state`, migrate the readers first. Audit provider lock files and HashiCorp-specific registry dependencies in non-prod too.
+**What if a provider isn't in the OpenTofu registry?** Most public ones are. For private providers, check that your own registry or mirror works with `tofu init` before you schedule anything.
 
-**"How do you keep up with changes like this?"** A credible answer mentions following release notes or changelogs for your core tooling, not just reacting when something breaks in production.
+**Does anything change for module authors?** If a module is used by teams on both tools, keep it to syntax both support and test it with both.
 
 ## The common wrong answer
 
-Most candidates describe OpenTofu as "basically Terraform but free" and stop there. That answer signals you know OpenTofu exists but not why it matters, missing the BSL trigger entirely and giving no sense of how the two tools are actually diverging in capability.
+"Back up state, swap the binary, done." The backup is the right instinct, but without a no-change plan and a decision about when to stop, it's only a file you hope you won't need.

@@ -58,4 +58,9 @@ sed -i '/<title>/a\
     <meta name="twitter:image" content="https://devopsinterview.cloud/og-image.jpg" />\
     <!-- End production SEO -->' "${LAB_INDEX}"
 
+# Vite leaves the root empty, so without JavaScript the page is blank. React
+# replaces this intro when the lab loads.
+grep -q '<div id="root"></div>' "${LAB_INDEX}" || { echo "Lab root not found in ${LAB_INDEX}; the intro was not added." >&2; exit 1; }
+sed -i -e "/<div id=\"root\"><\/div>/{r ${SITE_ROOT}/ops/lab-intro.html" -e 'd}' "${LAB_INDEX}"
+
 echo "Incident Lab synced to ${LAB_PUBLIC_DIR}"
