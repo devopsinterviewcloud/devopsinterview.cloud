@@ -20,21 +20,30 @@ export default function AiWaitlist({ placement, className = '' }: { placement: s
     if (!el || typeof IntersectionObserver === 'undefined') return
     let timer: ReturnType<typeof setTimeout> | undefined
     const observer = new IntersectionObserver(
-      ([entry]) => {
+      (entries) => {
         clearTimeout(timer)
-        if (entry.intersectionRatio < VISIBLE) return
+        if (entries[entries.length - 1].intersectionRatio < VISIBLE) return
         timer = setTimeout(() => {
-          observer.disconnect()
+          stop()
           safeTrack('waitlist_seen', { source: SOURCE, placement })
         }, 1000)
       },
       { threshold: VISIBLE },
     )
-    observer.observe(el)
-    return () => {
+    // Switching tabs restarts the second; observing again reports where the form is now.
+    const restart = () => {
+      clearTimeout(timer)
+      observer.unobserve(el)
+      if (!document.hidden) observer.observe(el)
+    }
+    const stop = () => {
       clearTimeout(timer)
       observer.disconnect()
+      document.removeEventListener('visibilitychange', restart)
     }
+    observer.observe(el)
+    document.addEventListener('visibilitychange', restart)
+    return stop
   }, [placement])
 
   return (

@@ -14,7 +14,7 @@ describe('AI waitlist', () => {
     jest.clearAllMocks()
     global.IntersectionObserver = jest.fn((cb) => {
       show = (ratio) => cb([{ isIntersecting: ratio > 0, intersectionRatio: ratio }])
-      return { observe: jest.fn(), disconnect }
+      return { observe: jest.fn(), unobserve: jest.fn(), disconnect }
     }) as unknown as typeof IntersectionObserver
   })
   afterEach(() => jest.useRealTimers())
@@ -29,6 +29,17 @@ describe('AI waitlist', () => {
     expect(safeTrack).toHaveBeenCalledTimes(1)
     expect(safeTrack).toHaveBeenCalledWith('waitlist_seen', { source: 'ai-infra-waitlist', placement: 'ai-page' })
     expect(disconnect).toHaveBeenCalled()
+  })
+
+  it('does not count a reader who switches tabs before the second is up', () => {
+    render(<AiWaitlist placement="ai-page" />)
+    act(() => {
+      show(1)
+      jest.advanceTimersByTime(300)
+      document.dispatchEvent(new Event('visibilitychange'))
+      jest.advanceTimersByTime(5000)
+    })
+    expect(safeTrack).not.toHaveBeenCalled()
   })
 })
 
