@@ -6,10 +6,11 @@ import { postsForQuestion } from '@/lib/blog'
 import { getTopic, topicHref } from '@/lib/topics'
 import { siteConfig, truncateMetadataText } from '@/config/site'
 import TrackedLink from '@/components/TrackedLink'
-import { bundle, getContents, sampleHrefFor, totalQuestions } from '@/lib/catalog'
-import { bookStyle } from '@/lib/book-style'
+import { bundle, bundleSavings, getContents, practiceTopics, sampleHrefFor, totalQuestions } from '@/lib/catalog'
+import { bookStyle, splitTitle } from '@/lib/book-style'
 import BookCallout from '@/components/BookCallout'
-import BundleLine from '@/components/BundleLine'
+import BundleSavings from '@/components/BundleSavings'
+import { DynamicPriceText } from '@/components/DynamicPriceText'
 import SampleSignupSection from '@/components/SampleSignupSection'
 
 const inlineLink = 'font-semibold text-ink underline underline-offset-4 hover:decoration-2'
@@ -151,42 +152,55 @@ export default async function QuestionPage({
             )}
           </article>
 
-          <BookCallout book={product} className="mt-10 bg-paper">
-            {contents ? (
-              <>
-                <span className="chip">{style.label}</span>
-                <h2 className="mt-3 text-[22px] font-bold leading-snug">
-                  Preparing for {categoryLabel(question.category)} interviews? The matching ebook is {product.title}
-                </h2>
-                <p className="mt-2.5 text-[16px] leading-relaxed text-subtle">
-                  {contents.questionCount} questions in {contents.chapters.length} chapters. Each one is answered the way a
-                  senior engineer would: a 30-second answer, the deep dive, the tradeoffs and the follow-ups.
-                  Read a sample answer free before deciding. Every purchase includes the free Interview-Day Playbook.
-                </p>
-                <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
-                  <TrackedLink href={`/ebooks/${product.slug}`} eventName="questions_cta_clicked" eventProperties={{ destination: 'product', product: product.id, question: question.slug }} className="btn-primary">
-                    See the {contents.questionCount} questions
-                  </TrackedLink>
-                  <TrackedLink href={sampleHrefFor(product.slug)} eventName="questions_cta_clicked" eventProperties={{ destination: 'sample', product: product.id, question: question.slug }} className={inlineLink}>
-                    Read a free sample question
-                  </TrackedLink>
-                </div>
-                <BundleLine eventName="questions_cta_clicked" eventProperties={{ product: product.id, question: question.slug }} />
-              </>
-            ) : (
-              <>
-                <span className="chip">{style.label}</span>
-                <h2 className="mt-3 text-[22px] font-bold leading-snug">Preparing for DevOps interviews?</h2>
-                <p className="mt-2.5 text-[16px] leading-relaxed text-subtle">
-                  Our five-book series covers cloud, Kubernetes, Terraform, CI/CD and SRE with {totalQuestions} interview
-                  questions and worked answers. Every purchase includes the free Interview-Day Playbook.
-                </p>
-                <TrackedLink href={`/ebooks/${product.slug}`} eventName="questions_cta_clicked" eventProperties={{ destination: 'product', product: product.id, question: question.slug }} className="btn-primary mt-5">
+          {contents ? (
+            // Every sale so far has been the bundle, so it leads; the matching book stays one line below.
+            <BookCallout book={bundle} className="mt-10 bg-paper">
+              <span className="chip">{bookStyle(bundle.id).label}</span>
+              <h2 className="mt-3 text-[22px] font-bold leading-snug">
+                All five books: {totalQuestions} interview questions with worked answers
+              </h2>
+              <p className="mt-2.5 text-[16px] leading-relaxed text-subtle">
+                Cloud, Kubernetes, Terraform, CI/CD and SRE, each question answered the way a senior engineer would: a
+                30-second answer, the deep dive, the tradeoffs and the follow-ups. Every purchase includes the free
+                Interview-Day Playbook.
+              </p>
+              <p className="mt-2 text-[15px] leading-snug text-subtle">
+                <BundleSavings savings={bundleSavings()} />
+              </p>
+              <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
+                <TrackedLink href={`/ebooks/${bundle.slug}`} eventName="questions_cta_clicked" eventProperties={{ destination: 'bundle', product: product.id, question: question.slug }} className="btn-primary">
                   See the five-book bundle
                 </TrackedLink>
-              </>
-            )}
-          </BookCallout>
+                {practiceTopics[product.slug] && (
+                  <TrackedLink href={`/practice/${product.slug}`} eventName="questions_cta_clicked" eventProperties={{ destination: 'practice', product: product.id, question: question.slug }} className={inlineLink}>
+                    Practice one {practiceTopics[product.slug]} round free
+                  </TrackedLink>
+                )}
+              </div>
+              <p className="mt-5 border-t border-hair pt-4 text-[15px] leading-relaxed text-subtle">
+                Only want one book? The{' '}
+                <TrackedLink href={`/ebooks/${product.slug}`} eventName="questions_cta_clicked" eventProperties={{ destination: 'product', product: product.id, question: question.slug }} className={inlineLink}>
+                  {splitTitle(product.title).name} book
+                </TrackedLink>{' '}
+                has {contents.questionCount} questions for <DynamicPriceText usdPrice={product.price} />.{' '}
+                <TrackedLink href={sampleHrefFor(product.slug)} eventName="questions_cta_clicked" eventProperties={{ destination: 'sample', product: product.id, question: question.slug }} className={inlineLink}>
+                  Read a free sample question
+                </TrackedLink>
+              </p>
+            </BookCallout>
+          ) : (
+            <BookCallout book={product} className="mt-10 bg-paper">
+              <span className="chip">{style.label}</span>
+              <h2 className="mt-3 text-[22px] font-bold leading-snug">Preparing for DevOps interviews?</h2>
+              <p className="mt-2.5 text-[16px] leading-relaxed text-subtle">
+                Our five-book series covers cloud, Kubernetes, Terraform, CI/CD and SRE with {totalQuestions} interview
+                questions and worked answers. Every purchase includes the free Interview-Day Playbook.
+              </p>
+              <TrackedLink href={`/ebooks/${product.slug}`} eventName="questions_cta_clicked" eventProperties={{ destination: 'product', product: product.id, question: question.slug }} className="btn-primary mt-5">
+                See the five-book bundle
+              </TrackedLink>
+            </BookCallout>
+          )}
 
           {articles.length > 0 && (
             <section className="mt-14 border-t-2 border-ink pt-3.5">

@@ -20,7 +20,7 @@ parameters remain available for attribution.
 ## Funnel to review
 
 1. Landing page view
-2. `sample_opened` or `product_view_clicked`
+2. `sample_opened`, `product_view_clicked`, or a free practice round (`practice_started`, `practice_completed`, then `practice_cta_clicked`)
 3. `checkout_started` (an internal CTA click) and `checkout_viewed` (the actual page load)
 4. `checkout_submitted`, with `checkout_api_failed` separating bounded response and network failures
 5. Payment gateway open or redirect

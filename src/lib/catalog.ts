@@ -123,6 +123,15 @@ export function productForArticle(articleSlug: string): CatalogEbook | undefined
   return slug ? getEbook(slug) : undefined
 }
 
+/** Each book's free practice round at /practice/<slug>, named by its topic. */
+export const practiceTopics: Record<string, string> = {
+  'cloud-interview-mastery': 'Cloud',
+  'container-orchestration-journey': 'Kubernetes',
+  'infrastructure-automation-mastery': 'Terraform',
+  'modern-cicd-gitops': 'CI/CD',
+  'senior-devops-handbook': 'SRE',
+}
+
 /** Sample route for a product: the book's own HTML excerpt, or the PDF for the bundle. */
 export function sampleHrefFor(slug: string): string {
   return slug === BUNDLE_SLUG || !contents[slug] ? SAMPLE_PDF : `/samples/${slug}`

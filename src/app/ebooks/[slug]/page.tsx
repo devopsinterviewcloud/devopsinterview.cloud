@@ -7,7 +7,7 @@ import EbookPrice from "@/components/EbookPrice";
 import { siteConfig, truncateMetadataText } from "@/config/site";
 import TrackedLink from "@/components/TrackedLink";
 import BundleSavings from "@/components/BundleSavings";
-import { bundle, bundleSavings, ebooks as catalog, getContents, singleBooks, totalQuestions, PLAYBOOK_SLUG, SAMPLE_PDF, SAMPLE_PDF_BOOK_SLUG, SAMPLE_PDF_QUESTIONS } from "@/lib/catalog";
+import { bundle, bundleSavings, ebooks as catalog, getContents, practiceTopics, singleBooks, totalQuestions, PLAYBOOK_SLUG, SAMPLE_PDF, SAMPLE_PDF_BOOK_SLUG, SAMPLE_PDF_QUESTIONS } from "@/lib/catalog";
 import { bookStyle, splitTitle } from "@/lib/book-style";
 
 const SITE_URL = siteConfig.url;
@@ -356,6 +356,19 @@ export default async function EbookPage({
                       Read the free {SAMPLE_PDF_QUESTIONS}-question PDF sample
                     </TrackedLink>
                   )}
+                  {practiceTopics[ebook.slug] && (
+                    <>
+                      {" or "}
+                      <TrackedLink
+                        href={`/practice/${ebook.slug}`}
+                        eventName="practice_opened"
+                        eventProperties={{ location: "product_page", product: ebook.id }}
+                        className="font-semibold text-ink underline underline-offset-4 hover:decoration-2"
+                      >
+                        practice one interview round free
+                      </TrackedLink>
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -415,6 +428,12 @@ export default async function EbookPage({
                       <p className="mt-1 text-[14px] text-subtle">
                         {b.contents ? `${b.contents.questionCount} questions in ${b.contents.chapters.length} chapters` : ""} · {b.pageCount} pages ·{" "}
                         <Link href={`/samples/${b.slug}`} className="text-ink underline underline-offset-4 hover:decoration-2">sample question</Link>
+                        {practiceTopics[b.slug] && (
+                          <>
+                            {" · "}
+                            <Link href={`/practice/${b.slug}`} className="text-ink underline underline-offset-4 hover:decoration-2">practice round</Link>
+                          </>
+                        )}
                       </p>
                     </div>
                   </li>

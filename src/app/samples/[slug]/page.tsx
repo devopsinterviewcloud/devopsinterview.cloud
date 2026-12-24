@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import TrackedLink from '@/components/TrackedLink'
 import { createPageMetadata, siteConfig, truncateMetadataText } from '@/config/site'
-import { getContents, getEbook, singleBooks, SAMPLE_PDF, SAMPLE_PDF_QUESTIONS } from '@/lib/catalog'
+import { getContents, getEbook, practiceTopics, singleBooks, SAMPLE_PDF, SAMPLE_PDF_QUESTIONS } from '@/lib/catalog'
 import { bookStyle } from '@/lib/book-style'
 import BookCallout from '@/components/BookCallout'
 import BundleLine from '@/components/BundleLine'
@@ -124,6 +124,16 @@ export default async function SamplePage({ params }: { params: Promise<{ slug: s
             </p>
             <p className="mt-3 text-[18px] leading-relaxed">{ex.recallExpansion}</p>
           </section>
+
+          {practiceTopics[slug] && (
+            <p className="mt-10 border-t border-hair pt-5 text-[16px] text-subtle">
+              Now try it without the answer in front of you.{' '}
+              <TrackedLink href={`/practice/${slug}`} eventName="practice_opened" eventProperties={{ location: 'sample_page', product: ebook.id }} className={inlineLink}>
+                Answer it and the follow-ups out loud against a 30-second timer
+              </TrackedLink>
+              .
+            </p>
+          )}
 
           <BookCallout book={ebook} className="mt-14 bg-paper">
             <span className="chip">{style.label}</span>
