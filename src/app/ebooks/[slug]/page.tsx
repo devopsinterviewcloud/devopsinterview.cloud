@@ -313,7 +313,6 @@ export default async function EbookPage({
                 <p>
                   India: ₹{ebook.priceINR.toLocaleString("en-IN")}{ebook.isBundle ? "" : ` a book or ₹${bundle.priceINR.toLocaleString("en-IN")} for all five`} via Razorpay (GST included).
                   Elsewhere: ${ebook.price.toFixed(2)}{ebook.isBundle ? "" : ` a book or $${bundle.price.toFixed(2)} for all five`} via PayPal. The exact total is shown before payment.
-                  Prices auto-convert to your local currency.
                 </p>
                 {ebook.kindleAsin && (
                   <p className="mt-2.5">

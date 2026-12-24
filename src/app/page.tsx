@@ -95,7 +95,7 @@ export default function Home() {
     { question: "What currencies do you accept?", answer: "Customers in India pay in INR (₹) via Razorpay (GST-inclusive); everyone else pays in USD ($) via PayPal. Use the currency selector in the header to switch how prices are shown." },
     { question: "Are the ebooks suitable for beginners?", answer: "The books target mid-to-senior interview preparation, but each topic is built up from fundamentals with step-by-step explanations and real-world examples, so motivated junior engineers can follow along too." },
     { question: "Do I get free updates?", answer: "Yes. If we revise or correct the edition you purchased, you'll receive the updated PDF free of charge by replying to your delivery email." },
-    { question: "What is your refund policy?", answer: "All sales are final due to the digital nature of our products. Once you receive the download links, the content cannot be returned. Please review the book descriptions and topics carefully before purchasing." },
+    { question: "What is your refund policy?", answer: "Sales are final once the books have been downloaded. If a download fails or you were charged twice, contact us and we'll fix it. The full terms are on the refund policy page, and the free samples show the format before you buy." },
     { question: "Can I purchase for my team?", answer: "Yes! We offer team pricing and volume discounts for organizations. Contact us at devopsinterview.cloud@gmail.com with the number of licenses needed, and we'll provide a custom quote." },
   ]
 
