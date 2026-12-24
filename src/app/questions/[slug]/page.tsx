@@ -178,11 +178,11 @@ export default async function QuestionPage({
                 )}
               </div>
               <p className="mt-5 border-t border-hair pt-4 text-[15px] leading-relaxed text-subtle">
-                Only want one book? The closest match for this question is the{' '}
+                Only want one book? The{' '}
                 <TrackedLink href={`/ebooks/${product.slug}`} eventName="questions_cta_clicked" eventProperties={{ destination: 'product', product: product.id, question: question.slug }} className={inlineLink}>
                   {splitTitle(product.title).name} book
-                </TrackedLink>
-                : {contents.questionCount} questions for <DynamicPriceText usdPrice={product.price} />.{' '}
+                </TrackedLink>{' '}
+                has {contents.questionCount} questions for <DynamicPriceText usdPrice={product.price} />.{' '}
                 <TrackedLink href={sampleHrefFor(product.slug)} eventName="questions_cta_clicked" eventProperties={{ destination: 'sample', product: product.id, question: question.slug }} className={inlineLink}>
                   Read a free sample question
                 </TrackedLink>

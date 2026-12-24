@@ -38,6 +38,7 @@ describe('practice round', () => {
     expect(safeTrack).toHaveBeenCalledWith('practice_started', { product: book.id })
 
     expect(screen.getByRole('heading', { name: ex.question })).toHaveFocus()
+    expect(screen.getByRole('heading', { name: ex.question })).toHaveAccessibleDescription(/in about 30 seconds/)
     expect(screen.queryByText(ex.answer30s)).toBeNull()
     click(/done\. show/i)
     expect(screen.getByText(ex.answer30s)).toBeInTheDocument()

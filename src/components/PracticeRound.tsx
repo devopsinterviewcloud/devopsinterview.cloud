@@ -48,7 +48,11 @@ export default function PracticeRound({
       if (s === 0) clearInterval(timer)
     }
     const timer = setInterval(tick, 250)
-    return () => clearInterval(timer)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
   }, [asking, step])
 
   // Move focus with the step so keyboard and screen-reader users land on the new question.
@@ -118,13 +122,18 @@ export default function PracticeRound({
       <p className="meta text-subtle">
         {label(i)} · round {i + 1} of {rounds}
       </p>
-      <h2 ref={headingRef} tabIndex={-1} className="mt-3 text-[26px] font-bold leading-snug outline-none sm:text-[30px]">
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        aria-describedby={step.kind === 'ask' ? 'practice-instructions' : undefined}
+        className="mt-3 text-[26px] font-bold leading-snug outline-none sm:text-[30px]"
+      >
         {question(i)}
       </h2>
 
       {step.kind === 'ask' ? (
         <div className="mt-6">
-          <p className="text-[17px] leading-relaxed text-subtle">Answer out loud now, in about 30 seconds. When you&apos;re done, compare.</p>
+          <p id="practice-instructions" className="text-[17px] leading-relaxed text-subtle">Answer out loud now, in about 30 seconds. When you&apos;re done, compare.</p>
           <p role="timer" aria-label={`${left} seconds left`} className="mt-4 font-mono text-[40px] font-semibold tabular-nums leading-none">
             0:{String(left).padStart(2, '0')}
           </p>
