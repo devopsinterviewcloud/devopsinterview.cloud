@@ -38,9 +38,16 @@ export default function PracticeRound({
   const rounds = 1 + excerpt.followups.length
   const asking = step.kind === 'ask'
 
+  // Count down from a fixed end time: intervals run late in background tabs.
   useEffect(() => {
     if (!asking) return
-    const timer = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000)
+    const end = Date.now() + ANSWER_SECONDS * 1000
+    const tick = () => {
+      const s = Math.max(0, Math.ceil((end - Date.now()) / 1000))
+      setLeft(s)
+      if (s === 0) clearInterval(timer)
+    }
+    const timer = setInterval(tick, 250)
     return () => clearInterval(timer)
   }, [asking, step])
 
@@ -96,7 +103,7 @@ export default function PracticeRound({
               See the five-book bundle
             </TrackedLink>
             <TrackedLink href={bookHref} eventName="practice_cta_clicked" eventProperties={{ product: book.id, destination: 'product' }} className={inlineLink}>
-              See this book&apos;s {questionCount} questions
+              See what&apos;s in this book
             </TrackedLink>
           </div>
         </div>
@@ -117,8 +124,8 @@ export default function PracticeRound({
 
       {step.kind === 'ask' ? (
         <div className="mt-6">
-          <p className="text-[17px] leading-relaxed text-subtle">Answer out loud now. When you&apos;re done, compare.</p>
-          <p className="mt-4 font-mono text-[40px] font-semibold tabular-nums leading-none" aria-hidden="true">
+          <p className="text-[17px] leading-relaxed text-subtle">Answer out loud now, in about 30 seconds. When you&apos;re done, compare.</p>
+          <p role="timer" aria-label={`${left} seconds left`} className="mt-4 font-mono text-[40px] font-semibold tabular-nums leading-none">
             0:{String(left).padStart(2, '0')}
           </p>
           <p className="sr-only" aria-live="polite">{left === 0 ? 'Time is up.' : ''}</p>

@@ -55,6 +55,7 @@ describe('practice round', () => {
     click(/finish the round/i)
     expect(screen.getByText(new RegExp(ex.recallHook.slice(0, 20)))).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /five-book bundle/i })).toHaveAttribute('href', '/ebooks/complete-devops-mastery-bundle')
+    expect(screen.getByRole('link', { name: /what's in this book/i })).toHaveAttribute('href', `/ebooks/${book.slug}`)
     expect(safeTrack).toHaveBeenCalledWith('practice_completed', { product: book.id })
     expect(safeTrack).toHaveBeenCalledTimes(2 + ex.followups.length + 1)
   })
@@ -68,6 +69,7 @@ describe('practice round', () => {
     act(() => { jest.advanceTimersByTime(60000) })
     expect(screen.getByText('0:00')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /time\. show/i })).toBeInTheDocument()
+    expect(screen.getByRole('timer')).toHaveAccessibleName('0 seconds left')
 
     click(/time\. show/i)
     click(/next: the follow-up/i)
