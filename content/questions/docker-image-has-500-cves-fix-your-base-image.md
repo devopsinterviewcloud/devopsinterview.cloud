@@ -24,7 +24,7 @@ The part most people miss is when you scan. Scanning only right before deploy me
 trivy image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 app
 ```
 
-Without `--exit-code 1`, Trivy exits 0 even when it finds something. If you fail on every critical CVE, one with no patch blocks every release until somebody switches the gate off. Review the serious ones with no fix in a second scan that doesn't block the build. Write down why you accept each one and set a review date. In `.trivyignore`, an entry like `CVE-2026-0000 exp:2027-05-31` stops being ignored after that date.
+Without `--exit-code 1`, Trivy exits 0 even when it finds something. If you fail on every critical CVE, one with no patch blocks every release until somebody switches the gate off. Review the serious ones with no fix in a second scan that doesn't block the build. Write down why you accept each one and set a review date. In `.trivyignore`, an entry like `CVE-2026-0000 exp:2027-05-31` is only ignored until that date.
 
 ## Why interviewers ask this
 

@@ -21,6 +21,8 @@ Think of IaC testing as three layers that run in CI before `terraform apply`.
 Run `tflint` and `checkov -d .` on the source first, because they're fast and don't need cloud credentials. Then create the plan and check that too, since it holds the values Terraform will actually use:
 
 ```bash
+set -e  # stop at the first failed check
+
 terraform init
 tflint --init
 
@@ -32,7 +34,6 @@ terraform show -json tfplan > tfplan.json
 checkov -f tfplan.json
 # run your OPA policies on tfplan.json here
 
-# only if every check above passed
 terraform apply tfplan
 ```
 

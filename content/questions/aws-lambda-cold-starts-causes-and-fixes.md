@@ -16,7 +16,7 @@ A cold start happens when Lambda has to spin up a fresh execution environment be
 
 Measure before you pay for anything. The `REPORT` line in the function's logs has an `Init Duration` on a cold start, so you can count how often it happens and how long it takes. With SnapStart, look for `Restore Duration` instead. AWS says cold starts are typically under 1% of invocations.
 
-Then work through the fixes in order of cost:
+Then work through the fixes, roughly cheapest first:
 
 1. **Do less at startup.** Ship a smaller package and drop libraries you don't use. Load rarely used ones only when they're needed.
 2. **Try more memory.** Lambda gives CPU in proportion to memory, so a CPU-heavy startup can get faster.

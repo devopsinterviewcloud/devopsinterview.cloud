@@ -14,7 +14,7 @@ A classic interview trap: someone mentions using S3 like a database, and the int
 
 Think of it as three different tools with three different shapes.
 
-`EBS` is a hard drive. It attaches to one EC2 instance at a time (io1/io2 Multi-Attach is a niche exception) and gives you low latency, block-level storage. If your workload needs a single machine to read and write fast, like a database's data directory, this is the default choice. A standard volume lives in one Availability Zone, and the instance has to be in that zone too. To move the data to another zone you take a snapshot and create a new volume there.
+`EBS` is a hard drive. It normally attaches to one EC2 instance at a time (io1/io2 Multi-Attach is a niche exception) and gives you low latency, block-level storage. If your workload needs a single machine to read and write fast, like a database's data directory, this is the default choice. A standard volume lives in one Availability Zone, and the instance has to be in that zone too. To move the data to another zone you take a snapshot and create a new volume there.
 
 The newer option is a multi-AZ volume. Since 30 November 2026, `gp3` and `io2` volumes in most Regions can keep a synchronous standby copy in a second zone. You pick that when you create the volume, the standby can't serve reads or writes, and you start the failover yourself.
 
