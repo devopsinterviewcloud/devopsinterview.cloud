@@ -2,6 +2,7 @@
 title: AWS Reserved Instances vs Savings Plans - Which to Choose?
 description: RIs vs Savings Plans for AWS cost optimization: when to use each, how to combine them, and what interviewers listen for.
 date: 2026-10-22
+updated: 2026-12-27
 keywords: finops, devops interview questions, aws reserved instances vs savings plans, aws cost optimization interview questions, aws savings plans explained, reserved instances vs compute savings plans
 category: finops
 ---
@@ -15,6 +16,8 @@ Reserved Instances (RIs) and Savings Plans both trade commitment for discount, b
 Standard RIs lock you to an instance family and region. Regional Linux RIs flex across sizes in the family and Convertible RIs can be exchanged for other families, but you're still committing to the infrastructure shape, not just the spend. That's fine if the workload is genuinely stable, but it's a liability if you're still iterating on instance families or might shift regions.
 
 Savings Plans are flexible across compute services. A Compute Savings Plan covers `EC2`, `Lambda`, and `Fargate` under one usage commitment, measured in dollars per hour rather than instance type. You're committing to spend, not shape.
+
+Neither one is mainly about capacity, and that catches people out. A Savings Plan never reserves any. A regional RI doesn't either. Only a zonal RI holds capacity, in one Availability Zone and for one instance size. If you need machines to be there during a launch or a failover, create an On-Demand Capacity Reservation ahead of time. You pay for it whether you use it or not, and Savings Plans and regional RIs can discount it.
 
 So the decision isn't "which one is better," it's "what are you actually trying to lock in."
 
@@ -30,6 +33,8 @@ This question filters for people who understand commitment as a risk management 
 ## Follow-ups to expect
 
 **"What happens if a workload covered by an RI gets decommissioned?"** You're still paying for the commitment since it's tied to instance attributes and region, not actual usage, which is exactly why RIs should only go on workloads you're confident won't change.
+
+**"You have full Savings Plan coverage and a launch fails with `InsufficientInstanceCapacity`. Why?"** The plan is only a discount. AWS had no On-Demand capacity for that instance type in that zone at that moment. Try another zone or instance type now, and use a Capacity Reservation for anything that has to start.
 
 **"Why not just use Savings Plans for everything?"** For EC2 you could, since EC2 Instance Savings Plans match Standard RI discounts. Databases are different: RDS Reserved Instances still discount much deeper than Database Savings Plans, so an all-Savings-Plans approach leaves money on the table for your most stable infrastructure.
 

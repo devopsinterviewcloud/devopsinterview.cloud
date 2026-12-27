@@ -2,7 +2,7 @@
 title: HPA vs VPA in Kubernetes: When to Use Each
 description: HPA adds pods, VPA resizes them. See when each fits, what happens when both act on CPU, and a safe recommendation-only VPA example for interviews.
 date: 2026-10-22
-updated: 2026-12-17
+updated: 2026-12-27
 keywords: hpa vs vpa, vpa vs hpa kubernetes, horizontal pod autoscaler vs vertical pod autoscaler, kubernetes autoscaling interview questions, can you use hpa and vpa together
 category: kubernetes
 youtube: 6FXU0u6rgvo
@@ -16,7 +16,7 @@ HPA changes how many pods you run. VPA changes how much CPU and memory each pod 
 
 `VPA` (Vertical Pod Autoscaler) watches real usage over time and works out better resource `requests` for each container, scaling `limits` in proportion by default. It never changes the replica count.
 
-Applying a VPA change has a cost. In `Recreate` mode, VPA evicts pods so they come back with the new requests. `InPlaceOrRecreate`, stable since VPA 1.6, resizes the running pod where it can and falls back to eviction where it can't. HPA leaves the pods it keeps alone: it adds some on the way up and removes some on the way down.
+Applying a VPA change has a cost. In `Recreate` mode, VPA evicts pods so they come back with the new requests. `InPlaceOrRecreate`, stable since VPA 1.6, resizes the running pod where it can and falls back to eviction where it can't. Older examples use `Auto`, which is now deprecated, so name one of those two instead. HPA leaves the pods it keeps alone: it adds some on the way up and removes some on the way down.
 
 ## Side by side
 
