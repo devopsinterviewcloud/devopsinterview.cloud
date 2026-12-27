@@ -2,6 +2,7 @@
 title: Dependency Confusion Attack - How It Works and Prevention
 description: How dependency confusion attacks hijack private package names on public registries, and how to prevent them in interviews.
 date: 2026-10-22
+updated: 2026-12-27
 keywords: devsecops, devops interview questions, dependency confusion attack, devsecops interview questions, dependency confusion prevention, package manager security
 category: devsecops
 youtube: 7-6iRTQ49_Q
@@ -19,9 +20,11 @@ Prevention comes down to three things:
 
 - **Use scoped packages** on npm (like `@yourcompany/auth-utils`) for everything internal, and map that scope to your private registry in `.npmrc` so those names never resolve against the public one.
 - **Route internal names to the private registry only**, through a single trusted proxy or per-package source mapping. Listing the private registry first isn't enough: pip, for one, checks every index and picks the best version.
-- **Pin exact versions in production** (`1.4.2`, not `^1.4.2` or `*`) so a higher-numbered malicious package can't silently win during a build.
+- **Pin exact versions in production** (`1.4.2`, not `^1.4.2` or `*`) so a higher-numbered malicious package can't silently win during a build. Add hashes so the file has to match too: `pip install --require-hashes -r requirements.txt` with every dependency pinned and hashed, or a committed lockfile with `npm ci`, which fails if the lockfile and `package.json` disagree.
 
 On top of that, claim your company's scope or org name on the public registry where you can (an npm org, for example) so nobody else can register it. Don't count on empty placeholder packages: PyPI treats those as name squatting and removes them.
+
+Limit what a bad package can do as well. npm 12 blocks install scripts from dependencies unless your root `package.json` allows them. pip can still run code while it builds a source package, and `--only-binary :all:` turns that off, though the install then fails for any package that has no wheel. Neither helps once your app imports the package, so they come after fixing the source.
 
 ## Why interviewers ask this
 
